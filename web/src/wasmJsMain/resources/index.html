@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="referrer" content="no-referrer">
+<title>Han1meViewer</title>
+<link rel="icon" href="icons/default.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; overscroll-behavior: none; }
+  #video-layer { position: fixed; inset: 0; z-index: 0; }
+  #app { position: fixed; inset: 0; z-index: 1; }
+  #splash { position: fixed; inset: 0; z-index: 2; display: grid; place-items: center; background: #fff; transition: opacity .25s; }
+  #splash.gone { opacity: 0; }
+  #splash img { width: 160px; height: 160px; border-radius: 50%; }
+  @media (prefers-color-scheme: dark) { html, body, #splash { background: #121212; } }
+  #notice { position: fixed; inset: 0; z-index: 9; overflow: auto; display: grid; place-items: center; background: #fff; color: #222; font: 15px/1.6 system-ui, sans-serif; }
+  #notice > div { max-width: 560px; padding: 24px; text-align: center; }
+  #notice img { width: 160px; } #notice pre { text-align: left; white-space: pre-wrap; word-break: break-all; font-size: 12px; max-height: 40vh; overflow: auto; background: #f3f3f3; padding: 12px; border-radius: 8px; }
+  #notice button { margin: 6px; padding: 10px 20px; border: 0; border-radius: 20px; background: #b3261e; color: #fff; font-size: 14px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="video-layer"></div>
+<div id="app"></div>
+<div id="splash"><img src="icons/default.png" alt=""></div>
+<script src="vendor/hls.min.js"></script>
+<script src="bridge.js"></script>
+<script src="player.js"></script>
+<script src="boot.js"></script>
+</body>
+</html>

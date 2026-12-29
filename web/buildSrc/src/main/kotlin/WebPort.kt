@@ -1,0 +1,65 @@
+/** 与 Android 原码的全部差异都登记在这里。 */
+object WebPort {
+    /** 不搬运、由 src/wasmJsMain 提供 web 实现的文件（以 / 结尾表示目录）。 */
+    val replaced = listOf(
+        "app/HanimeApplication.kt",
+        "app/HInitializer.kt",
+        "logic/dao/CheckInRecordDatabase.kt",
+        "logic/dao/DownloadDatabase.kt",
+        "logic/dao/HistoryDatabase.kt",
+        "logic/dao/MiscellanyDatabase.kt",
+        "logic/network/interceptor/SpeedLimitResponseBody.kt",
+        "logic/crash/ExitInfoReader.kt",
+        "ui/player/kernel/ExoPlayerKernel.kt",
+        "ui/player/kernel/MpvKernel.kt",
+        "ui/player/surface/PlayerSurface.kt",
+        "ui/navigation/PredictiveBackSanitizer.kt",
+        "ui/widget/CheckInWidgetProvider.kt",
+    )
+
+    private const val INTERCEPT = "override fun intercept(chain: Interceptor.Chain)"
+    private const val SUSPEND_INTERCEPT = "override suspend fun intercept(chain: Interceptor.Chain)"
+    private fun interceptor(path: String) = "logic/network/$path" to listOf(INTERCEPT to SUSPEND_INTERCEPT)
+
+    /** 机械补丁：浏览器单线程不能阻塞，凡是「同步等网络 / 等磁盘」的地方改成挂起。 */
+    val patches: Map<String, List<Pair<String, String>>> = mapOf(
+        interceptor("SiteRotationMonitor.kt"),
+        interceptor("interceptor/CloudflareInterceptor.kt"),
+        interceptor("interceptor/GetchuInterceptor.kt"),
+        interceptor("interceptor/MediaRefererInterceptor.kt"),
+        interceptor("interceptor/SpeedLimitInterceptor.kt"),
+        interceptor("interceptor/UrlLoggingInterceptor.kt"),
+        interceptor("interceptor/UserAgentInterceptor.kt"),
+        "logic/network/HDns.kt" to listOf(
+            "override fun lookup(" to "override suspend fun lookup(",
+            "private fun lookupByDoH(" to "private suspend fun lookupByDoH(",
+            "fun lookupByDoHOnly(" to "suspend fun lookupByDoHOnly(",
+            "fun getCDNList(" to "suspend fun getCDNList(",
+        ),
+        "logic/network/GitHubDns.kt" to listOf("override fun lookup(" to "override suspend fun lookup("),
+        "ui/settings/viewmodel/NetworkSettingsViewModel.kt" to listOf(
+            "private fun measureDelay(" to "private suspend fun measureDelay(",
+            "private fun probeCustomMirrorSite(" to "private suspend fun probeCustomMirrorSite(",
+            "private fun testCustomMirrorWatchUrl(" to "private suspend fun testCustomMirrorWatchUrl(",
+        ),
+        "worker/HanimeDownloadWorker.kt" to listOf(
+            "bodyStream.read(buffer)" to "bodyStream.readSuspend(buffer)",
+            "ByteArray(DEFAULT_BUFFER_SIZE)" to "ByteArray(256 * 1024)",
+            // 标签页可能在数据落盘前被关掉：断点以真正写进磁盘的长度为准
+            "if (needRange) raf.seek(downloadedLength)" to "if (needRange) { downloadedLength = raf.durable(downloadedLength); raf.seek(downloadedLength) }",
+        ),
+        // Room 3 的 @Relation 改为数组参数
+        "logic/entity/download/VideoWithCategories.kt" to listOf(
+            "parentColumn = \"id\"" to "parentColumns = [\"id\"]", "entityColumn = \"id\"" to "entityColumns = [\"id\"]",
+            "parentColumn = \"videoId\"" to "parentColumns = [\"videoId\"]", "entityColumn = \"categoryId\"" to "entityColumns = [\"categoryId\"]",
+        ),
+        "logic/state/PageStateCache.kt" to listOf("LinkedHashMap<K, V>(16, 0.75f, true)" to "LruMap<K, V>()"),
+        "util/file/Files.kt" to listOf("read(buffer)" to "readSuspend(buffer)"),
+        "logic/network/HUpdater.kt" to listOf("zip.nextEntry" to "zip.nextEntry()"),
+        // cf_clearance 与 UA 绑定，请求必须使用当前浏览器自己的 UA
+        "constant/Constants.kt" to listOf("const val USER_AGENT =" to "val USER_AGENT: String get() = web.userAgent()\nprivate const val ANDROID_USER_AGENT ="),
+        "ui/activity/CloudflareActivity.kt" to listOf(
+            "view: WebView?,\n                    request: WebResourceRequest?," to "view: WebView,\n                    request: WebResourceRequest,",
+        ),
+    )
+}
