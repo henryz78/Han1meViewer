@@ -42,6 +42,22 @@ object WebPort {
             "private fun probeCustomMirrorSite(" to "private suspend fun probeCustomMirrorSite(",
             "private fun testCustomMirrorWatchUrl(" to "private suspend fun testCustomMirrorWatchUrl(",
         ),
+        // 网页端靠粘贴 Cookie 登录：先丢掉内存里的访客会话，否则它的优先级更高，新会话永远不生效
+        "logic/session/SessionActions.kt" to listOf(
+            "fun login(cookies: String) {\n" to "fun login(cookies: String) {\n    HCookieJar.cookieMap.clear()\n",
+        ),
+        // 视频是大文件：异步整块复制；任一文件复制失败时保留原文件夹，避免丢失下载
+        "util/file/SafFileManager.kt" to listOf(
+            """file.inputStream().use { input ->
+                                context.contentResolver.openOutputStream(newFile.uri)
+                                    ?.use { output ->
+                                        input.copyTo(output)
+                                    }
+                            }""" to "web.Vfs.copyTo(file, newFile.uri)",
+            "Log.e(\"Migrate\", \"复制文件出错: \${file.name}\", e)" to "Log.e(\"Migrate\", \"复制文件出错: \${file.name}\", e); newFile.delete(); keep = true",
+            "folder.deleteRecursively()\n" to "if (!keep) folder.deleteRecursively()\n",
+            "            // 检查目标文件夹是否已存在\n" to "            var keep = false\n            // 检查目标文件夹是否已存在\n",
+        ),
         "worker/HanimeDownloadWorker.kt" to listOf(
             "bodyStream.read(buffer)" to "bodyStream.readSuspend(buffer)",
             "ByteArray(DEFAULT_BUFFER_SIZE)" to "ByteArray(256 * 1024)",

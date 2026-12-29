@@ -117,6 +117,16 @@ object Vfs {
 
     fun copy(from: String, to: String) { write(to, read(from) ?: throw java.io.FileNotFoundException(from)) }
 
+    /** 复制任意大小的文件（目标在用户选择的真实目录里时直接写进去，不在浏览器内留副本）。 */
+    suspend fun copyTo(from: java.io.File, to: android.net.Uri) {
+        val src = from.absolutePath
+        val dst = android.content.ContentResolver.pathOf(to) ?: throw java.io.FileNotFoundException(to.toString())
+        if (nodes[src]?.big != true) return copy(src, dst)
+        flush()?.let { throw java.io.IOException(it) }
+        val blob = blob(src, mimeOf(src)) ?: throw java.io.FileNotFoundException(src)
+        if (!Saf.importBig(dst, blob)) writeBlob(dst, blob)
+    }
+
     /** 任意大小的文件内容；大文件由磁盘支撑，不进内存。 */
     suspend fun blob(path: String, mime: String): Blob? {
         val n = nodes[path]?.takeUnless { it.dir } ?: return null

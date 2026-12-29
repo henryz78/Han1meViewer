@@ -76,6 +76,16 @@ object Saf {
     internal fun onDelete(path: String) { rel(path)?.let { Hweb.saf.remove(it) } }
     internal suspend fun read(path: String): Blob? = rel(path)?.let { r -> runCatching { Hweb.saf.file(r).await<Blob>() }.getOrNull() }
 
+    /** 把一个大文件直接写进真实目录；路径不在已授权的目录里时返回 false。 */
+    internal suspend fun importBig(path: String, blob: Blob): Boolean {
+        val r = rel(path) ?: return false
+        try { Hweb.saf.write(r, blob).await<JsAny?>() } catch (e: Throwable) { throw java.io.IOException("写入 $path 失败：${e.message}") }
+        Vfs.drop(path)
+        val len = blob.size.toDouble().toLong()
+        VfsNode(java.util.UUID.randomUUID().toString(), path, false, len, jvmshim.System.currentTimeMillis(), true, len, external = true).also { Vfs.put(it); Vfs.touch(it) }
+        return true
+    }
+
     /** 下载写入流关闭：若已写满，则搬进真实目录。 */
     internal fun onBigFileClosed(n: VfsNode) {
         val r = rel(n.path) ?: return
