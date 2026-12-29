@@ -23,6 +23,8 @@
           else if (k === 'WIDTH') p.w = v.split(/\s+/); else if (k === 'HEIGHT') p.h = v.split(/\s+/); else if (k === 'WHEN') p.when = v.split(/\s+/);
           return false;
         });
+        // 与 mpv 一致：绑定 HOOKED 时，挂载点本名（如 MAIN）同样可用
+        if (p.bind.includes('HOOKED') && !p.bind.includes(p.hook)) p.bind.push(p.hook);
         p.body = body.join('\n');
         return p;
       });
