@@ -26,5 +26,8 @@ object Fonts {
         r.preload(FontFamily(Font("NotoSansSC", cjk)))
         ready = true
     }
-    suspend fun loadRest(r: FontFamily.Resolver) { runCatching { r.preload(FontFamily(Font("NotoColorEmoji", AndroidRes.fetch("fonts/NotoColorEmoji.ttf")))) } }
+    /** 表情优先，其后是 Android 同样带有的符号字体（颜文字用得到）。 */
+    suspend fun loadRest(r: FontFamily.Resolver) = listOf(
+        "NotoColorEmoji", "NotoSansKR", "NotoSans", "NotoSansSymbols", "NotoSansSymbols2", "NotoSansMath", "NotoSansThai", "NotoSansKannada", "NotoSansCanadianAboriginal", "NotoSansArmenian", "NotoSansGeorgian",
+    ).forEach { n -> runCatching { r.preload(FontFamily(Font(n, AndroidRes.fetch("fonts/$n.ttf")))) } }
 }
