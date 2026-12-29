@@ -22,6 +22,17 @@
     const seen = e => { const s = e && e.stack; if (s && s.includes('wasm') && !s.includes('exitProcess(')) fn((e.name && !s.startsWith(e.name) ? e.name + ': ' + e.message + '\n' : '') + s); };
     addEventListener('error', e => seen(e.error)); addEventListener('unhandledrejection', e => seen(e.reason));
   };
+  // Compose 每帧才处理一次按键；若此间又有新输入，它回写的旧文本会把光标带偏（快打或卡顿时字符错位）。
+  // 有未处理的输入时跳过回写，下一帧处理完自然会写入最新文本。
+  let typing = false;
+  const text = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent'), select = Selection.prototype.setBaseAndExtent;
+  addEventListener('beforeinput', e => {
+    const el = e.composedPath()[0];
+    if (!el.classList || !el.classList.contains('compose-backing-field')) return;
+    if (!Object.hasOwn(el, 'textContent')) Object.defineProperty(el, 'textContent', { get() { return text.get.call(this); }, set(v) { if (!typing) text.set.call(this, v); } });
+    if (!typing) { typing = true; requestAnimationFrame(() => { typing = false; }); }
+  }, true);
+  Selection.prototype.setBaseAndExtent = function (...a) { if (!typing) select.apply(this, a); };
   const start = () => { const s = document.createElement('script'); s.src = 'han1meviewer.js'; s.onerror = () => hweb.bootFailed('han1meviewer.js 加载失败'); document.body.append(s); };
   if (!navigator.locks) return start();
   navigator.locks.request('han1meviewer', { ifAvailable: true }, lock => {
