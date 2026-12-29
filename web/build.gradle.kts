@@ -24,6 +24,13 @@ val syncAppSources = tasks.register<SyncAppSources>("syncAppSources") {
     patches = WebPort.patches
 }
 
+val syncAppTests = tasks.register<Sync>("syncAppTests") {
+    from(app.resolve("src/test/java"))
+    into(gen.map { it.dir("test") })
+    // 浏览器不能阻塞，协程测试改用 runTest
+    filter { it.replace("kotlinx.coroutines.runBlocking", "kotlinx.coroutines.test.runTest").replace("= runBlocking {", "= runTest {") }
+}
+
 val generateAndroidRes = tasks.register<GenerateAndroidRes>("generateAndroidRes") {
     resDir = app.resolve("src/main/res")
     assetsDir = app.resolve("src/main/assets")
@@ -90,7 +97,10 @@ aboutLibraries { export { outputFile = layout.buildDirectory.file("generated/web
 kotlin {
     wasmJs {
         outputModuleName = "han1meviewer"
-        browser { commonWebpackConfig { outputFileName = "han1meviewer.js" } }
+        browser {
+            commonWebpackConfig { outputFileName = "han1meviewer.js" }
+            testTask { useKarma { useChromeHeadlessNoSandbox() } }
+        }
         binaries.executable()
     }
     compilerOptions {
@@ -101,6 +111,14 @@ kotlin {
         )
     }
     sourceSets {
+        // 直接在浏览器里跑 app 自带的单元测试
+        wasmJsTest {
+            kotlin.srcDir(syncAppTests)
+            dependencies {
+                implementation(kotlin("test"))
+                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+            }
+        }
         wasmJsMain {
             kotlin.srcDir("src/shim/kotlin")
             kotlin.srcDir(syncAppSources)
