@@ -48,7 +48,7 @@ class HanimeApplication : BaseApplication(), SingletonImageLoader.Factory {
         Thread.setDefaultUncaughtExceptionHandler { _, e ->
             web.showCrashPage(
                 getString(R.string.crash_title), getString(R.string.crash_message), getString(R.string.crash_restart), getString(R.string.crash_close),
-                getString(R.string.crash_details), getString(R.string.crash_report), getString(R.string.crash_copy), e.toString(), web.AndroidRes.url(R.drawable.h_chan_cry),
+                getString(R.string.crash_details), getString(R.string.crash_report), getString(R.string.crash_copy), if (e is web.PageError) e.toString() else e.stackTraceToString(), web.AndroidRes.url(R.drawable.h_chan_cry),
             )
         }
     }

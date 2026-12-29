@@ -124,18 +124,29 @@ private fun jsOrientation(cb: (Int) -> Unit): () -> Unit = js("{ const s = scree
 
 fun pipSupported(): Boolean = jsPip()
 private fun jsPip(): Boolean = js("!!document.pictureInPictureEnabled || (typeof HTMLVideoElement !== 'undefined' && 'webkitSetPresentationMode' in HTMLVideoElement.prototype)")
-/** 画中画由当前播放器的 <video> 进入；窗口里的播放/暂停由浏览器直接控制视频元素。 */
 /** 视频画面的宿主元素，位于 Compose 画布下层。fit：contain 保持比例 / fill 铺满。 */
 class VideoHost(fit: String) { val js = Hweb.player.host(fit) }
 
+/** 画中画由当前播放器的 <video> 进入；窗口里的播放/暂停由浏览器直接控制视频元素。 */
 object Pip {
     var active by mutableStateOf(false); private set
+    private var auto = false
+    /** 已请求进入画中画、结果尚未返回。 */
+    var pending = false
     var params: android.app.PictureInPictureParams? = null
+        set(v) { field = v; v?.autoEnter?.takeIf { it != auto }?.let { auto = Hweb.player.autoPip(it) && it } }
     var enterVideo: (() -> Boolean)? = null
-    fun enter() = enterVideo?.invoke() ?: false
+    fun enter() = (enterVideo?.invoke() ?: false).also { pending = it }
+    /** 离开页面时等画中画请求的结果（浏览器是异步的），返回是否已进入。 */
+    suspend fun settle(): Boolean {
+        repeat(if (pending || auto) 12 else 0) { if (!active) kotlinx.coroutines.delay(40) }
+        pending = false
+        return active
+    }
     fun onChanged(on: Boolean) {
         if (active == on) return
         active = on
+        if (!on) Activities.pipClosed()
         Activities.top()?.let { it.onPictureInPictureModeChanged(on, it.resources.configuration) }
     }
 }

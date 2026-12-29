@@ -46,6 +46,11 @@ object WebPort {
         "logic/session/SessionActions.kt" to listOf(
             "fun login(cookies: String) {\n" to "fun login(cookies: String) {\n    HCookieJar.cookieMap.clear()\n",
         ),
+        // 关闭标签页时来不及写库：先同步备份进度
+        "ui/video/screen/VideoRouteHostScreen.kt" to listOf(
+            "val progress = controller.currentPositionMs\n                    scope.launch {\n                        DatabaseRepo.WatchHistory.updateProgress(route.videoCode, progress)\n" to
+                "val progress = controller.currentPositionMs\n                    web.Journal.put(route.videoCode, progress)\n                    scope.launch {\n                        DatabaseRepo.WatchHistory.updateProgress(route.videoCode, progress)\n                        web.Journal.done(route.videoCode, progress)\n",
+        ),
         // 视频是大文件：异步整块复制；任一文件复制失败时保留原文件夹，避免丢失下载
         "util/file/SafFileManager.kt" to listOf(
             """file.inputStream().use { input ->

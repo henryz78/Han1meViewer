@@ -113,6 +113,8 @@ external interface JsPlayers : JsAny {
     fun create(emit: (String, Double, Double, String) -> Unit): JsPlayer
     fun host(fit: String): JsVideoHost
     fun volume(v: Double)
+    fun autoPip(on: Boolean): Boolean
+    fun exitPip()
 }
 external interface JsVideoHost : JsAny { fun place(x: Double, y: Double, w: Double, h: Double, visible: Boolean); fun dispose() }
 external interface JsPlayer : JsAny {

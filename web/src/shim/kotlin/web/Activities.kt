@@ -77,15 +77,26 @@ object Activities {
     private fun baseConfig() = WebDisplay.current().also(AppCompatDelegate::apply)
 
     private fun toForeground(a: ComponentActivity) {
-        a.onStart(); a.event(Lifecycle.Event.ON_START); app.callbacks.toList().forEach { it.onActivityStarted(a) }
+        if (!a.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) { a.onStart(); a.event(Lifecycle.Event.ON_START); app.callbacks.toList().forEach { it.onActivityStarted(a) } }
         a.onResume(); a.event(Lifecycle.Event.ON_RESUME); app.callbacks.toList().forEach { it.onActivityResumed(a) }
         focus(a)
     }
     /** 与 Android 一样，获得焦点后才能读剪贴板。 */
     private fun focus(a: ComponentActivity) { GlobalScope.launch { if (document.hasFocus()) { Clipboard.refresh(); if (a === top()) a.onWindowFocusChanged(true) } } }
-    private fun toBackground(a: ComponentActivity) {
-        if (a.lifecycle.currentState != Lifecycle.State.RESUMED) return
+    private fun pause(a: ComponentActivity): Boolean {
+        if (a.lifecycle.currentState != Lifecycle.State.RESUMED) return false
         a.event(Lifecycle.Event.ON_PAUSE); a.onPause(); app.callbacks.toList().forEach { it.onActivityPaused(a) }
+        return true
+    }
+    /** 切走标签页：与按 Home 键一致，能进画中画就只暂停界面，否则整个进入后台。 */
+    private fun leave(a: ComponentActivity) {
+        a.onUserLeaveHint()
+        pause(a)
+        GlobalScope.launch { if (!Pip.settle() && jsHidden() && a === top()) toBackground(a) }
+    }
+    internal fun pipClosed() { if (jsHidden()) top()?.let(::toBackground) }
+    private fun toBackground(a: ComponentActivity) {
+        if (!pause(a) && a.lifecycle.currentState != Lifecycle.State.STARTED) return
         a.event(Lifecycle.Event.ON_STOP); a.onStop(); app.callbacks.toList().forEach { it.onActivityStopped(a) }
     }
 
@@ -122,7 +133,7 @@ object Activities {
         window.matchMedia("(prefers-color-scheme: dark)").addListener { dispatchConfiguration() }
         document.addEventListener("visibilitychange", {
             val a = top()
-            if (a != null) if (jsHidden()) { a.onUserLeaveHint(); toBackground(a) } else if (a.lifecycle.currentState != Lifecycle.State.RESUMED) toForeground(a)
+            if (a != null) if (jsHidden()) leave(a) else { if (Pip.active) Hweb.player.exitPip(); if (a.lifecycle.currentState != Lifecycle.State.RESUMED) toForeground(a) }
         })
         window.addEventListener("focus", { top()?.let(::focus) })
         window.addEventListener("blur", { top()?.onWindowFocusChanged(false) })

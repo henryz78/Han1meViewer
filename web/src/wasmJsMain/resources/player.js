@@ -243,5 +243,13 @@ void main() { _uv = gl_FragCoord.xy / _out; ${flip ? '_uv.y = 1.0 - _uv.y;' : ''
     return api;
   }
 
-  hweb.player = { create, host, volume(x) { volume = x; for (const p of live) p.video.volume = x; }, live };
+  /** 播放中切走标签页时自动进入画中画（浏览器把它作为媒体会话的一个动作提供）。 */
+  function autoPip(on) {
+    try {
+      navigator.mediaSession.setActionHandler('enterpictureinpicture', on ? () => { const p = [...live].find(p => p.wants()); if (p) p.pip(); } : null);
+      return true;
+    } catch (e) { return false; }
+  }
+
+  hweb.player = { create, host, autoPip, exitPip() { if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {}); }, volume(x) { volume = x; for (const p of live) p.video.volume = x; }, live };
 })();

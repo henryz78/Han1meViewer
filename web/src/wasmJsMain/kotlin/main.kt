@@ -50,6 +50,7 @@ private suspend fun boot() {
     HInitializer().create(app)
     AppDataStore.awaitReady()
     app.onCreate()
+    runCatching { Journal.replay() }
 
     Activities.install({ Activities.create(MainActivity::class) }, launchIntent())
     ComposeViewport(viewportContainerId = "app") {
