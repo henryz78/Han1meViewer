@@ -38,6 +38,7 @@ abstract class SyncAppSources : DefaultTask() {
             }
             text = text.replace(PACKAGE) { "${it.value}; import jvmshim.*" }
                 .replace("import androidx.room.", "import androidx.room3.")
+                .replace(Regex("""@RequiresApi\([^)]*\)"""), "")
                 .replace("import coil3.toBitmap", "import androidx.core.graphics.drawable.toBitmap")
                 .replace("import coil3.imageLoader\n", "")
             if ("import coil3." in text) text = text

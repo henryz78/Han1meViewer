@@ -1,0 +1,9 @@
+{
+  "name": "Han1meViewer",
+  "short_name": "Han1meViewer",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [{ "src": "icons/default.webp", "sizes": "192x192", "type": "image/webp" }]
+}

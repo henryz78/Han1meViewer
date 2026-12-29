@@ -90,10 +90,10 @@ object LauncherAlias {
         if (!on) return
         current = n
         val (title, icon) = when (n.substringAfterLast('.')) {
-            "LauncherFakeCalc" -> com.yenaly.han1meviewer.R.string.app_name_fake_calc to "icons/calc.png"
-            "LauncherFakeCornhub" -> com.yenaly.han1meviewer.R.string.app_name_fake_cornhub to "icons/cornhub.png"
-            "LauncherFakeXxt" -> com.yenaly.han1meviewer.R.string.app_name_fake_xxt to "icons/xxt.png"
-            else -> com.yenaly.han1meviewer.R.string.app_launcher_name to "icons/default.png"
+            "LauncherFakeCalc" -> com.yenaly.han1meviewer.R.string.app_name_fake_calc to "icons/calc.webp"
+            "LauncherFakeCornhub" -> com.yenaly.han1meviewer.R.string.app_name_fake_cornhub to "icons/cornhub.webp"
+            "LauncherFakeXxt" -> com.yenaly.han1meviewer.R.string.app_name_fake_xxt to "icons/xxt.webp"
+            else -> com.yenaly.han1meviewer.R.string.app_launcher_name to "icons/default.webp"
         }
         Hweb.ui.identity(appContext().getString(title), icon)
     }
@@ -147,7 +147,7 @@ object Permissions {
 }
 object Notifications {
     val enabled get() = Hweb.ui.notifyState() == "granted"
-    fun show(id: Int, n: Notification) = Hweb.ui.notify(id, n.title, if (n.progressMax > 0 && n.text.isEmpty()) "${n.progress}%" else n.text, "icons/default.png", n.ongoing) { n.contentIntent?.send() }
+    fun show(id: Int, n: Notification) = Hweb.ui.notify(id, n.title, if (n.progressMax > 0 && n.text.isEmpty()) "${n.progress}%" else n.text, "icons/default.webp", n.ongoing) { n.contentIntent?.send() }
     fun cancel(id: Int) = Hweb.ui.cancelNotify(id, false)
     fun cancelOngoing(id: Int) = Hweb.ui.cancelNotify(id, true)
 }

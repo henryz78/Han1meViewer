@@ -155,7 +155,7 @@
       try {
         const get = JSON.parse(meta).cache;
         res = await fetch(PROXY + '?u=' + encodeURIComponent(url), {
-          method: get ? 'GET' : 'POST', signal: ctl.signal, credentials: 'omit', cache: get ? 'default' : 'no-store',
+          method: get ? 'GET' : 'POST', signal: ctl.signal, credentials: 'same-origin', cache: get ? 'default' : 'no-store',
           headers: { 'x-proxy': encodeURIComponent(meta) }, body: body || undefined,
         });
       } catch (e) {

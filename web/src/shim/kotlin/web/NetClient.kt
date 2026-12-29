@@ -17,7 +17,8 @@ internal object NetClient {
     suspend fun fetch(req: Request, headers: Headers, c: OkHttpClient.Builder, onOpen: (JsResponse) -> Unit): JsResponse {
         val proxy = (c.proxies ?: ProxySelector.getDefault())?.select(req.url.toUri())?.firstOrNull() ?: Proxy.NO_PROXY
         val viaProxy = proxy.type == Proxy.Type.HTTP || proxy.type == Proxy.Type.SOCKS
-        val ips = if (viaProxy) emptyList() else c.dns.lookup(req.url.host).map { it.hostAddress }
+        // 系统代理由代理服务所在机器决定；走代理时目标域名交给代理解析，与 OkHttp 一致
+        val ips = if (viaProxy || (proxy.type != Proxy.Type.DIRECT && systemProxy())) emptyList() else c.dns.lookup(req.url.host).map { it.hostAddress }
         val meta = buildJsonObject {
             put("method", req.method)
             put("headers", buildJsonArray { headers.forEach { (k, v) -> add(buildJsonArray { add(k); add(v) }) } })
@@ -55,6 +56,8 @@ internal object NetClient {
         o["error"]?.jsonPrimitive?.contentOrNull?.let { throw map(it) }
         o
     }
+    private var hasSystemProxy: Boolean? = null
+    private suspend fun systemProxy(): Boolean = hasSystemProxy ?: api("info").getValue("systemProxy").jsonPrimitive.boolean.also { hasSystemProxy = it }
     private val cache = HashMap<String, Pair<Long, List<InetAddress>>>()
     private suspend fun lookup(host: String, query: String): List<InetAddress> {
         val now = jvmshim.System.currentTimeMillis()

@@ -12,4 +12,4 @@ object WebDb {
     inline fun <reified T : RoomDatabase> open(name: String, noinline make: () -> T): T = build(Room.databaseBuilder<T>(name = name, factory = make))
     fun <T : RoomDatabase> build(b: RoomDatabase.Builder<T>): T = b.setDriver(driver).setQueryCoroutineContext(Dispatchers.Default).build()
 }
-private fun newWorker(): Worker = js("new Worker(new URL('sqlite-worker.js', document.baseURI))")
+private fun newWorker(): Worker = js("globalThis.hwebDb = new Worker(new URL('sqlite-worker.js', document.baseURI), { type: 'module' })")

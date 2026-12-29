@@ -53,6 +53,12 @@ object WebPort {
             "parentColumn = \"id\"" to "parentColumns = [\"id\"]", "entityColumn = \"id\"" to "entityColumns = [\"id\"]",
             "parentColumn = \"videoId\"" to "parentColumns = [\"videoId\"]", "entityColumn = \"categoryId\"" to "entityColumns = [\"categoryId\"]",
         ),
+        // 网页没有「进程死亡后恢复」，且依赖反射的 NavKeySerializer 只有 Android 有
+        "ui/navigation/Nav3Navigator.kt" to listOf(
+            "import androidx.navigation3.runtime.serialization.NavKeySerializer\n" to "",
+            "rememberSerializable(" to "remember(",
+            "        serializer = MutableStateSerializer(NavKeySerializer()),\n" to "",
+        ),
         "logic/state/PageStateCache.kt" to listOf("LinkedHashMap<K, V>(16, 0.75f, true)" to "LruMap<K, V>()"),
         "util/file/Files.kt" to listOf("read(buffer)" to "readSuspend(buffer)"),
         "logic/network/HUpdater.kt" to listOf("zip.nextEntry" to "zip.nextEntry()"),

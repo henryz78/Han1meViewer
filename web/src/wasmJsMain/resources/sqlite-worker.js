@@ -1,13 +1,13 @@
 // Room 的 SQLite 驱动 Worker：内存数据库，改动后把整库快照写回 IndexedDB。
 // 协议见 androidx.sqlite.driver.web.WebWorkerSQLiteDriver：open / prepare / step / close。
-importScripts('vendor/sqlite3.js');
+import { t as sqlite3InitModule } from './vendor/sqlite3.mjs';
 
 const idb = new Promise((ok, no) => {
   const r = indexedDB.open('han1meviewer-sqlite', 1);
   r.onupgradeneeded = () => r.result.createObjectStore('db');
   r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
 });
-const ready = sqlite3InitModule({ print() {}, printErr: console.warn, locateFile: f => 'vendor/' + f });
+const ready = sqlite3InitModule({ print() {}, printErr: console.warn });
 const done = t => new Promise((ok, no) => { t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error); });
 
 let S, next = 1;

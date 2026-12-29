@@ -158,7 +158,7 @@ void main() { _uv = gl_FragCoord.xy / _out; ${flip ? '_uv.y = 1.0 - _uv.y;' : ''
       if (/^blob:/.test(u)) return fail(5, e.message);
       try {
         const r = await fetch(u, { headers: { range: 'bytes=0-1' } });
-        const x = r.headers.get('x-proxy-error');
+        const x = decodeURIComponent(r.headers.get('x-proxy-error') || '');
         r.body && r.body.cancel();
         if (x) return fail(x.startsWith('timeout') ? 2 : 1, x);
         if (!r.ok) return fail(3, 'HTTP ' + r.status);
