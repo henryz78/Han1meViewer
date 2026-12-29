@@ -184,3 +184,12 @@ tasks.matching { it.name == "kspKotlinWasmJs" }.configureEach {
     }
 }
 tasks.withType<KotlinCompileTool>().configureEach { exclude("**/RoomCtors.kt") }
+
+// 可直接运行的发布包：解压后执行 start.sh / start.bat（只需要 Node.js）
+tasks.register<Zip>("webZip") {
+    dependsOn("wasmJsBrowserDistribution")
+    archiveFileName = "Han1meViewer-web.zip"
+    destinationDirectory = layout.buildDirectory.dir("dist")
+    from("server") { eachFile { if (name == "start.sh") permissions { unix("755") } } }
+    from(layout.buildDirectory.dir("dist/wasmJs/productionExecutable")) { into("public"); exclude("*.map") }
+}

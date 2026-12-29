@@ -1,0 +1,62 @@
+# Han1meViewer 网页版
+
+把 `app/` 的 Kotlin / Compose 源码**原样**编译成 Kotlin/Wasm 在浏览器里运行。界面、交互、数据库、解析、设置全部来自 `app/src/main`，构建时自动同步，`app/` 里没有任何改动；上游更新后重新构建即可。
+
+> 与上游一致：请勿公开宣传或公开部署，仅限本机 / 个人使用。
+
+## 运行
+
+需要 Node.js 20+。解压发布包 `Han1meViewer-web.zip`，执行 `start.sh`（Windows 双击 `start.bat`），打开 <http://localhost:8787/>。
+
+浏览器推荐 Chrome / Edge 等较新的 Chromium（需要 WasmGC）。
+
+| 环境变量 | 说明 |
+| --- | --- |
+| `PORT` / `HOST` | 默认 `8787` / `127.0.0.1` |
+| `PASSWORD` | 监听非本机地址时必填（浏览器弹出登录框，用户名随意） |
+| `HTTPS_PROXY` / `ALL_PROXY` / `NO_PROXY` | 应用内「系统代理」走的线路，支持 `http://`、`socks5://` |
+| `ALLOW_PRIVATE=1` | 允许代发到内网地址（默认拒绝） |
+
+为什么要有这个本地服务：浏览器不允许网页跨域读取目标站，也不允许设置 `Cookie`、`Referer`、`User-Agent`，所以请求由它代发。它不保存任何数据；登录状态、历史、下载都在浏览器里。
+
+在手机上使用：`HOST=0.0.0.0 PASSWORD=…` 启动后用局域网地址访问。注意非 HTTPS 地址下，浏览器会禁用选择下载目录、应用锁、复制、通知等能力，建议套一层 HTTPS 反向代理。
+
+## 构建
+
+需要 JDK 21，内存建议 16 GB（生产构建约 4 分钟）。
+
+```bash
+sh ./gradlew -p web webZip
+```
+
+产物在 `web/build/dist/Han1meViewer-web.zip`。
+
+开发时用 `wasmJsBrowserDevelopmentExecutableDistribution`（约 1 分钟），再以 `DIST=web/build/dist/wasmJs/developmentExecutable node web/server/server.mjs` 启动。
+
+运行 app 自带的单元测试（在无头 Chrome 里，需要时用 `CHROME_BIN` 指定浏览器）：
+
+```bash
+sh ./gradlew -p web wasmJsBrowserTest
+```
+
+## 目录
+
+| 路径 | 内容 |
+| --- | --- |
+| `buildSrc/…/WebPort.kt` | **与 Android 源码的全部差异**：替换掉的文件清单 + 逐条文本补丁。上游改动导致补丁对不上时构建会直接报错并指出位置 |
+| `src/shim` | 与 Android / Java / OkHttp / Retrofit / WorkManager 等同包名的最小实现，让原代码不改 import 就能编译 |
+| `src/wasmJsMain` | 入口、替换掉的少数文件（播放器内核等）、浏览器侧脚本 |
+| `processor` | 代替 Hilt 的依赖注入代码生成 |
+| `server` | 本地服务，零依赖单文件 |
+
+## 与 Android 版的区别
+
+由浏览器决定、无法做到一致的部分：
+
+- **登录与 Cloudflare 验证**：网页读不到其他网站的 Cookie。账号密码登录可直接用；走网页登录或遇到人机验证时，会打开新标签页，按提示把 Cookie 贴回来。
+- **播放器**：ExoPlayer 与 MPV 都落到浏览器的 `<video>`；MPV 的 Anime4K 超分用 WebGL2 运行同一套着色器，其余 MPV 专属项（插帧、去色带、硬解方式、自定义参数等）保存但不生效。能播什么编码取决于浏览器。
+- **画中画**：切走标签页时自动进入，取决于浏览器是否放行；不放行则和 Android 退到后台一样暂停。
+- **下载**：默认存浏览器私有空间；在设置里选择目录后写入真实文件夹（仅 Chromium）。下载只在页面打开时进行，关闭后下次打开继续。
+- **单标签页**：同一时间只能在一个标签页运行，避免数据互相覆盖。
+- 没有桌面小部件、系统壁纸取色、APK 自动安装（检查更新会把安装包下载下来）；锁屏 / 通知按浏览器能力提供。
+- 清除浏览器的网站数据会一并清掉历史和下载，请用「设置 → 数据 → 导出数据备份」。
