@@ -104,7 +104,13 @@ object Activities {
     fun recreate(a: Activity) = Hweb.ui.reload()
 
     /** 窗口尺寸 / 明暗 / 应用内夜间模式变化。 */
-    fun dispatchConfiguration() = stack.toList().forEach { a ->
+    fun dispatchConfiguration() {
+        val c = appContext().resources.configuration; val locale = c.locale
+        WebDisplay.fill(c); c.locale = locale
+        stack.toList().forEach(::applyConfiguration)
+    }
+
+    private fun applyConfiguration(a: ComponentActivity) {
         val c = baseConfig()
         a.resources.updateConfiguration(c, null)
         a.onConfigurationChanged(c)

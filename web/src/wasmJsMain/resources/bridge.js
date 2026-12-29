@@ -311,8 +311,8 @@
     async askClip() { try { clip = await navigator.clipboard.readText(); } catch (e) {} },
     vibrate(ms) { if (navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) navigator.vibrate(ms); },
     wakeLock(on) { wakeWanted = on; if (on) lockWake(); else if (wake) { wake.release(); wake = null; } },
-    enterFullscreen() { if (!document.fullscreenElement && root$.requestFullscreen) root$.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); },
-    exitFullscreen() { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); },
+    enterFullscreen() { ui.full = true; if (!document.fullscreenElement && root$.requestFullscreen) root$.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); },
+    exitFullscreen() { ui.full = false; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); },
     lockOrientation(o) { const s = screen.orientation; if (!s) return; if (!o) { try { s.unlock(); } catch (e) {} } else if (s.lock) s.lock(o).catch(() => {}); },
     background(css) { document.body.style.background = css; root$.style.background = css; meta$('theme-color', css); },
     brightness(v) {
@@ -358,7 +358,19 @@
     reload() { fs.flush().then(() => { ui.leaving = true; location.reload(); }); },
     /** 历史守卫：始终在当前条目上方多压一条，浏览器返回键被消费后立即补回。 */
     guardBack(onBack) {
+      // 用 Esc 或浏览器自带按钮退出全屏 = 按返回键退出（先收起全屏里打开的面板）
+      document.addEventListener('fullscreenchange', async () => {
+        if (document.fullscreenElement) return;
+        for (let i = 0; i < 4 && ui.full && !document.fullscreenElement; i++) { onBack(); await new Promise(r => setTimeout(r, 80)); }
+        ui.full = false;
+      });
       history.pushState({ hv: 1 }, '');
+      // Esc 等同返回键（与安卓模拟器一致），先于 Compose 处理
+      addEventListener('keydown', e => {
+        if (e.key !== 'Escape' || e.isComposing || document.fullscreenElement) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (!e.repeat) onBack();
+      }, true);
       addEventListener('popstate', () => { if (ui.leaving) return; if (onBack()) history.pushState({ hv: 1 }, ''); });
     },
     leave() { ui.leaving = true; history.go(-1); setTimeout(() => { ui.leaving = false; history.pushState({ hv: 1 }, ''); }, 600); },

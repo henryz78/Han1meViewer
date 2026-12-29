@@ -212,7 +212,9 @@ async function mediaRequest(req, res, url, q, signal) {
     up.resume();
     cur = new URL(up.headers.location, cur).href;
   }
-  const out = { 'x-final-url': encodeURIComponent(cur), 'x-content-type-options': 'nosniff', 'content-security-policy': 'sandbox' };
+  const out = { 'x-final-url': encodeURIComponent(cur), 'x-content-type-options': 'nosniff' };
+  // 站外网页不能以本站身份运行；纯媒体要放行，否则单独打开时放不出来
+  if (!/^(video|audio)\//i.test(up.headers['content-type'] || '')) out['content-security-policy'] = 'sandbox';
   for (const k of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'last-modified', 'etag', 'cache-control', 'content-encoding']) if (up.headers[k]) out[k] = up.headers[k];
   res.writeHead(up.statusCode, out);
   pipeline(up, res, () => {});
