@@ -141,6 +141,10 @@
     async estimate() { const e = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : {}; return (e.quota || 0) - (e.usage || 0); },
   };
 
+  // Compose 在文本变短时会用旧的光标位置设置选区并抛异常（之后输入框就不再同步），这里收紧到合法范围
+  const select = Selection.prototype.setBaseAndExtent, fit = (n, o) => Math.min(o, n.nodeType === 3 ? n.length : n.childNodes.length);
+  Selection.prototype.setBaseAndExtent = function (a, ao, f, fo) { return select.call(this, a, fit(a, ao), f, fit(f, fo)); };
+
   // ---------------------------------------------------------------- 网络
   // 目标站点不发 CORS 头，且 Referer / Cookie / User-Agent 都是浏览器禁止脚本设置的头，全部改走同源代理。
   const PROXY = new URL('proxy', document.baseURI).href;

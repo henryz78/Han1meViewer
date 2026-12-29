@@ -9,7 +9,9 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import com.yenaly.han1meviewer.R
 import com.yenaly.han1meviewer.base.BaseApplication
+import jvmshim.*
 import com.yenaly.han1meviewer.logic.crash.CrashRecorder
 import com.yenaly.han1meviewer.logic.network.HDns
 import com.yenaly.han1meviewer.logic.network.HProxySelector
@@ -41,8 +43,19 @@ class HanimeApplication : BaseApplication(), SingletonImageLoader.Factory {
         }
         .build()
 
+    /** 对应 app 的 CrashX 崩溃页。 */
+    private fun initCrashPage() {
+        Thread.setDefaultUncaughtExceptionHandler { _, e ->
+            web.showCrashPage(
+                getString(R.string.crash_title), getString(R.string.crash_message), getString(R.string.crash_restart), getString(R.string.crash_close),
+                getString(R.string.crash_details), getString(R.string.crash_report), getString(R.string.crash_copy), e.toString(), web.AndroidRes.url(R.drawable.h_chan_cry),
+            )
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
+        initCrashPage()
         SingletonImageLoader.setSafe(this)
         ThemeUtils.applyDarkModeFromPreferences(this)
         ProxySelector.setDefault(HProxySelector(WebGraph.AppSettingsStore))
@@ -51,6 +64,7 @@ class HanimeApplication : BaseApplication(), SingletonImageLoader.Factory {
         if (AnimeShaders.copyShaderAssets(applicationContext) <= 0) Log.w(TAG, "Shader 复制失败")
         switchLauncher(Preferences.fakeLauncherIcon)
         CrashRecorder.init(this)
+        web.watchCrash { Thread.getDefaultUncaughtExceptionHandler()?.uncaughtException(Thread.currentThread(), web.PageError(it)) }
     }
 
     fun switchLauncher(alias: String) {

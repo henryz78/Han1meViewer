@@ -78,12 +78,14 @@ object AndroidRes {
     fun raw(id: Int): ByteArray = raws.getValue(key(id))
 
     /** dp / sp 数值。 */
-    fun dimen(id: Int): Float = table.dimens.getValue(name(id)).trimEnd { it.isLetter() }.toFloat()
+    fun dimen(id: Int): Float = if (id == 0) 0f else table.dimens.getValue(name(id)).trimEnd { it.isLetter() }.toFloat()
 
     private val vectorCache = HashMap<Int, ImageVector>()
     fun imageVector(id: Int): ImageVector? = vectorCache[id] ?: vector(id)?.let { x -> x.encodeToByteArray().decodeToImageVector(Density(1f)).also { vectorCache[id] = it } }
 
     private val bitmaps = HashMap<Int, MutableState<ImageBitmap?>>()
+    fun url(id: Int) = file(id).orEmpty()
+
     /** 位图资源按需下载，解码后常驻。 */
     @OptIn(DelicateCoroutinesApi::class)
     fun bitmap(id: Int): State<ImageBitmap?> = bitmaps.getOrPut(id) {

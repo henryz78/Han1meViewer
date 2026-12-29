@@ -59,6 +59,17 @@ object WebPort {
             "rememberSerializable(" to "remember(",
             "        serializer = MutableStateSerializer(NavKeySerializer()),\n" to "",
         ),
+        "ui/component/feedback/GlobalToast.kt" to listOf(
+            """    Dialog(
+        onDismissRequest = {},
+        properties = DialogProperties(
+            dismissOnClickOutside = false,
+            dismissOnBackPress = false,
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = true,
+        ),
+    ) {""" to "    web.ToastWindow {",
+        ),
         "logic/state/PageStateCache.kt" to listOf("LinkedHashMap<K, V>(16, 0.75f, true)" to "LruMap<K, V>()"),
         "util/file/Files.kt" to listOf("read(buffer)" to "readSuspend(buffer)"),
         "logic/network/HUpdater.kt" to listOf("zip.nextEntry" to "zip.nextEntry()"),

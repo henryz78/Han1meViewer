@@ -11,11 +11,16 @@
   const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
   hweb.bootFailed = s => { console.error(s); notice('<h3>启动失败</h3><pre>' + esc(s) + '</pre>', [['重试', () => location.reload()]]); };
   /** 对应 app 的 CrashX 页面 */
-  hweb.crashPage = (title, message, restart, close, details, copy, text) => {
-    const n = notice(`<img src="${hweb.crashImage || ''}" alt=""><h3>${esc(title)}</h3><p>${esc(message)}</p><pre hidden>${esc(text)}</pre>`, [
+  hweb.crashPage = (title, message, restart, close, details, report, copy, text, image) => {
+    const n = notice(`<img src="${image}" alt=""><h3>${esc(title)}</h3><p>${esc(message)}</p><pre hidden>${esc(text)}</pre>`, [
       [restart, () => { hweb.ui.leaving = true; location.reload(); }], [close, () => n.remove()],
-      [details, () => { n.querySelector('pre').hidden = false; }], [copy, () => hweb.ui.copy(text)],
+      [details, () => { n.querySelector('pre').hidden = false; }], [report, () => hweb.ui.share(title, text)], [copy, () => hweb.ui.copy(text)],
     ]);
+  };
+  /** 未捕获的 wasm 异常 → Kotlin 侧的默认异常处理器 */
+  hweb.watchCrash = fn => {
+    const seen = e => { const s = e && e.stack; if (s && s.includes('wasm') && !s.includes('exitProcess(')) fn((e.name && !s.startsWith(e.name) ? e.name + ': ' + e.message + '\n' : '') + s); };
+    addEventListener('error', e => seen(e.error)); addEventListener('unhandledrejection', e => seen(e.reason));
   };
   const start = () => { const s = document.createElement('script'); s.src = 'han1meviewer.js'; s.onerror = () => hweb.bootFailed('han1meviewer.js 加载失败'); document.body.append(s); };
   if (!navigator.locks) return start();
