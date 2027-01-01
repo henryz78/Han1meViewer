@@ -53,7 +53,8 @@ private suspend fun boot() {
     runCatching { Journal.replay() }
 
     Activities.install({ Activities.create(MainActivity::class) }, launchIntent())
-    ComposeViewport(viewportContainerId = "app") {
+    // 字体已随包带上；Compose 自带的补字下载会直连 Google，遇到补不上的字还会无限重下
+    ComposeViewport(viewportContainerId = "app", configure = { fontFallbackUrl = null }) {
         val resolver = LocalFontFamilyResolver.current
         LaunchedEffect(Unit) { Fonts.install(resolver); Splash.start(); AndroidRes.prefetchBitmaps(); Fonts.loadRest(resolver) }
         if (Fonts.ready) Activities.Host()

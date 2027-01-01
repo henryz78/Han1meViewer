@@ -3,6 +3,10 @@ package web
 import java.io.IOException
 import java.net.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.await
 import kotlinx.serialization.json.*
 import okhttp3.Headers
@@ -58,14 +62,20 @@ internal object NetClient {
     }
     private var hasSystemProxy: Boolean? = null
     private suspend fun systemProxy(): Boolean = hasSystemProxy ?: api("info").getValue("systemProxy").jsonPrimitive.boolean.also { hasSystemProxy = it }
-    private val cache = HashMap<String, Pair<Long, List<InetAddress>>>()
+    private val cache = HashMap<String, Pair<Long, Deferred<List<InetAddress>>>>()
+    /** 同时发起的相同查询共用一次请求；放在 GlobalScope 里，某个调用方取消不会连累其他调用方。失败不缓存。 */
+    @OptIn(DelicateCoroutinesApi::class)
     private suspend fun lookup(host: String, query: String): List<InetAddress> {
         val now = jvmshim.System.currentTimeMillis()
-        cache[query]?.let { (t, l) -> if (now - t < 60_000) return l }
-        val l = api("dns?$query").getValue("ips").jsonArray.map { InetAddress.getByAddress(host, InetAddress.getByName(it.jsonPrimitive.content).address) }
-        if (l.isEmpty()) throw UnknownHostException(host)
+        cache[query]?.let { (t, l) -> if (now - t < 60_000) return l.await() }
+        val l = GlobalScope.async {
+            try {
+                api("dns?$query").getValue("ips").jsonArray.map { InetAddress.getByAddress(host, InetAddress.getByName(it.jsonPrimitive.content).address) }
+                    .ifEmpty { throw UnknownHostException(host) }
+            } catch (e: Throwable) { cache.remove(query); throw e }
+        }
         cache[query] = now to l
-        return l
+        return l.await()
     }
     suspend fun systemLookup(host: String): List<InetAddress> =
         runCatching { InetAddress.getByName(host) }.getOrNull()?.let(::listOf) ?: lookup(host, "host=${enc(host)}")

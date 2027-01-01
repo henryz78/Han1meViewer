@@ -1,11 +1,13 @@
 package web
 
+import androidx.compose.runtime.InternalComposeApi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.platform.Font
+import androidx.compose.ui.text.platform.WebUnresolvedSymbolsRegistry
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -26,8 +28,9 @@ object Fonts {
         r.preload(FontFamily(Font("NotoSansSC", cjk)))
         ready = true
     }
-    /** 表情优先，其后是 Android 同样带有的符号字体（颜文字用得到）。 */
+    /** 表情优先，其后是 Android 同样带有的符号字体（颜文字用得到）。每装好一个，让之前缺字的文本重排。 */
+    @OptIn(InternalComposeApi::class)
     suspend fun loadRest(r: FontFamily.Resolver) = listOf(
         "NotoColorEmoji", "NotoSansKR", "NotoSans", "NotoSansSymbols", "NotoSansSymbols2", "NotoSansMath", "NotoSansThai", "NotoSansKannada", "NotoSansCanadianAboriginal", "NotoSansArmenian", "NotoSansGeorgian",
-    ).forEach { n -> runCatching { r.preload(FontFamily(Font(n, AndroidRes.fetch("fonts/$n.ttf")))) } }
+    ).forEach { n -> runCatching { r.preload(FontFamily(Font(n, AndroidRes.fetch("fonts/$n.ttf")))); WebUnresolvedSymbolsRegistry.onNewFontInstalled() } }
 }

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 
 const url = process.argv[2], password = 'e2e-password';
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME_BIN || '/usr/bin/google-chrome', args: ['--no-sandbox', '--enable-unsafe-swiftshader'] });
+const outside = new Set();
 const store = page => page.evaluate(async () => (await fetch('store/', { cache: 'no-store' })).json());
 const booted = page => page.waitForFunction(() => !document.getElementById('splash') || document.getElementById('splash').classList.contains('gone') || document.getElementById('notice'), { timeout: 90000 })
   .then(() => page.evaluate(() => document.getElementById('notice')?.innerText || '')).then(text => assert.equal(text, ''));
@@ -12,6 +13,7 @@ async function device(name, fields) {
   const page = await (await browser.createBrowserContext()).newPage();
   page.on('console', m => ['error', 'warn'].includes(m.type()) && console.log(`[${name}]`, m.text().slice(0, 300)));
   page.on('pageerror', e => console.log(`[${name}]`, String(e).slice(0, 300)));
+  page.on('request', r => /^https?:/.test(r.url()) && new URL(r.url()).origin !== new URL(url).origin && outside.add(r.url()));
   await page.goto(url);
   for (const f of fields) await page.type('#' + f, password);
   await Promise.all([page.waitForNavigation(), page.click('button')]);
@@ -52,5 +54,6 @@ try {
   await a.waitForFunction(() => document.getElementById('notice')?.innerText.includes('数据已在别的设备上更新'), { timeout: 15000 });
   await Promise.all([a.waitForNavigation(), a.click('#notice button')]);
   await booted(a);
+  assert.deepEqual([...outside], [], '浏览器不应直连其他网站');
   console.log('浏览器检查通过');
 } finally { await browser.close(); }
