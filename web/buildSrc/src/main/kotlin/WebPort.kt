@@ -99,6 +99,19 @@ object WebPort {
         "logic/state/PageStateCache.kt" to listOf("LinkedHashMap<K, V>(16, 0.75f, true)" to "LruMap<K, V>()"),
         "util/file/Files.kt" to listOf("read(buffer)" to "readSuspend(buffer)"),
         "logic/network/HUpdater.kt" to listOf("zip.nextEntry" to "zip.nextEntry()"),
+        // 站点给出了拒绝原因（如邮箱未验证不能评论）时照实显示，不再一律提示影片不存在
+        "logic/NetworkRepo.kt" to listOf(
+            "throw HanimeNotFoundException(getString(R.string.video_might_not_exist)) // 主要出現在影片界面，當你v數不大時會報403" to
+                "throw runCatching { JSONObject(body).optString(\"message\") }.getOrNull()?.takeIf { it.isNotBlank() }?.let(::IllegalStateException) ?: HanimeNotFoundException(getString(R.string.video_might_not_exist))",
+        ),
+        // 站点改完资料后跳回来源页；不带 Referer 会跳到别的页面，成功被误报成失败，错误也读不到
+        "logic/network/service/HanimeMyListService.kt" to listOf(
+            "@Field(\"name\") name: String,\n" to "@Field(\"name\") name: String,\n        @Header(\"Referer\") referer: String = \"\${com.yenaly.han1meviewer.logic.prefs.Preferences.baseUrl}user/\$userId/edit\",\n",
+            "@Field(\"password_new_confirm\") newPasswordConfirm: String,\n" to "@Field(\"password_new_confirm\") newPasswordConfirm: String,\n        @Header(\"Referer\") referer: String = \"\${com.yenaly.han1meviewer.logic.prefs.Preferences.baseUrl}user/\$userId/edit\",\n",
+            "@Part photo: MultipartBody.Part,\n" to "@Part photo: MultipartBody.Part,\n        @Header(\"Referer\") referer: String = \"\${com.yenaly.han1meviewer.logic.prefs.Preferences.baseUrl}user/\$userId/edit\",\n",
+        ),
+        // 站点现在把表单结果都放在 #error 里（成功的也是），认不出错误就会误报成功
+        "logic/Parser.kt" to listOf("            \".alert-danger\",\n" to "            \"#error:not(:contains(成功))\",\n            \".alert-danger\",\n"),
         // cf_clearance 与 UA 绑定，请求必须使用当前浏览器自己的 UA
         "constant/Constants.kt" to listOf("const val USER_AGENT =" to "val USER_AGENT: String get() = web.userAgent()\nprivate const val ANDROID_USER_AGENT ="),
         "ui/activity/CloudflareActivity.kt" to listOf(
