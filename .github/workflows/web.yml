@@ -1,0 +1,105 @@
+name: Web
+
+# 推送到 web 分支时：跑测试、编译网页、构建镜像并实际启动检查，
+# 全部通过后才发布到 ghcr.io，再转成 Unikraft 的格式上传。
+on:
+  push:
+    branches: [web]
+    paths-ignore:
+      - "**.md"
+
+permissions:
+  contents: read
+  packages: write
+
+# 连续推送时只保留最新一次。
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      HAS_UNIKRAFT: ${{ secrets.UKC_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: 测试
+        run: sh ./gradlew -p web wasmJsBrowserTest
+
+      - name: 编译网页
+        run: sh ./gradlew -p web webZip
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: 构建镜像
+        working-directory: web
+        run: |
+          unzip -q build/dist/Han1meViewer-web.zip -d build/app
+          docker buildx build --load -t han1meviewer-web:test .
+
+      - name: 启动检查
+        run: |
+          docker run -d --name app -p 127.0.0.1:8080:8080 -e PASSWORD=test han1meviewer-web:test
+          trap 'docker logs app; docker rm -f app > /dev/null' EXIT
+          base=http://127.0.0.1:8080
+          curl -fsS -u x:test --retry 30 --retry-all-errors --retry-delay 1 -o index.html "$base/"
+          grep -q 'boot.js' index.html
+          curl -fsS -u x:test -o /dev/null "$base/han1meviewer.js"
+          # 不带密码必须被拒绝，否则会成为公开代理
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$base/")" = 401
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      # 镜像里只有网页和 JS，没有要编译的步骤，两种架构可以直接一起出。
+      - name: 发布到 ghcr.io
+        working-directory: web
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/han1meviewer-web"   # ghcr.io 要求小写
+          version="$(date -u +%Y%m%d)-${GITHUB_SHA::7}"
+          docker buildx build --platform linux/amd64,linux/arm64 --provenance=false --push \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            -t "$image:latest" -t "$image:$version" .
+          echo "已发布 \`$image:latest\` 与 \`$image:$version\`" >> "$GITHUB_STEP_SUMMARY"
+
+      # Unikraft Cloud 不能直接运行普通的容器镜像，要转成它的格式再上传。
+      # 需要仓库里的 secret UKC_TOKEN（访问令牌）与 variable UKC_ORG（组织名），没有就跳过。
+      - uses: unikraft/setup-action@v1
+        if: env.HAS_UNIKRAFT == 'true'
+        with:
+          version: 0.9.2
+          token: ${{ secrets.UKC_TOKEN }}
+          organization: ${{ vars.UKC_ORG }}
+
+      - name: 上传到 Unikraft
+        if: env.HAS_UNIKRAFT == 'true'
+        env:
+          UKC_ORG: ${{ vars.UKC_ORG }}
+        run: |
+          mkdir unikraft && cd unikraft
+          cat > Kraftfile <<EOF
+          spec: v0.7
+          targets:
+            - kraftcloud/x86_64
+          rootfs:
+            source:
+              type: oci
+              path: ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/han1meviewer-web:latest
+            format: erofs
+          cmd: ["/usr/local/bin/node", "/app/server.mjs"]
+          EOF
+          docker run -d --name buildkitd --privileged moby/buildkit:latest
+          export BUILDKIT_HOST=docker-container://buildkitd
+          unikraft build . --output "${UKC_ORG:?缺少 variable UKC_ORG}/han1meviewer-web:latest"

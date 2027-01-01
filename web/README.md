@@ -32,6 +32,16 @@ HOST=0.0.0.0 PASSWORD=自己设的密码 PORT=8787 sh ./start.sh
 - **服务器 IP**：机房 IP 可能被目标站拦截或要求验证；Cloudflare 的通行 Cookie 绑定 IP，在自己电脑上通过的验证，服务器上多半不能用。部署前先在服务器上试一下能不能打开目标站。
 - **换域名或设备**：历史、下载和登录状态存在浏览器里，不会跟过去，用「设置 → 数据」导出备份再导入。备份不含影片文件，但含登录凭据，请妥善保管。
 
+### 用 Docker 镜像部署
+
+推送到 `web` 分支后，GitHub Actions 会测试、编译，并发布 `ghcr.io/<用户名>/han1meviewer-web:latest`（amd64 / arm64）。支持 Docker 的平台都能用它：
+
+```bash
+docker run -d --restart unless-stopped -p 8080:8080 -e PASSWORD=自己设的密码 ghcr.io/<用户名>/han1meviewer-web:latest
+```
+
+**Unikraft Cloud** 不能直接运行这个镜像，CI 会另外转换并上传到 `<组织>/han1meviewer-web:latest`。仓库里要先设置 Secret `UKC_TOKEN`（访问令牌）和 Variable `UKC_ORG`（组织名），没有时跳过这一步。创建实例时：内存 512 MB，端口 `443:8080/http+tls` 和 `80:443/http+redirect`，环境变量 `PASSWORD`，不用挂硬盘，可以开闲置休眠。上传新镜像后线上不会自动更新，要把实例的镜像重新设一次再重启。
+
 ## 构建
 
 需要 JDK 21，内存建议 16 GB（生产构建约 4 分钟）。
