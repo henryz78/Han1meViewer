@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.js.Promise
 import org.w3c.files.File as JsFile
 
 lateinit var application: android.app.Application
@@ -192,10 +193,14 @@ object Online {
 object AppLock {
     private const val KEY = "hv-lock"
     val supported get() = Hweb.ui.lockSupported()
-    fun authenticate(title: String, cb: (Boolean, String) -> Unit) { GlobalScope.launch {
-        try {
-            val id = Hweb.ui.unlock(title, window.localStorage.getItem(KEY)).await<JsString>().toString()
-            window.localStorage.setItem(KEY, id); cb(true, "")
-        } catch (e: Throwable) { cb(false, e.message.orEmpty()) }
+    /** 一直等到验证通过：启动时自动验证一次，失败后由用户点按钮重试。 */
+    fun authenticate(title: String, button: String, onSuccess: () -> Unit) { GlobalScope.launch {
+        while (true) {
+            // 浏览器拒绝时抛出的异常类型不固定，一律算没通过
+            val id = runCatching { Hweb.ui.unlock(title, window.localStorage.getItem(KEY)).await<JsString>().toString() }.getOrNull()
+            if (id != null) { window.localStorage.setItem(KEY, id); return@launch onSuccess() }
+            lockPage(title, button).await<JsAny?>()
+        }
     } }
 }
+private fun lockPage(title: String, button: String): Promise<JsAny?> = js("hweb.lockPage(title, button)")

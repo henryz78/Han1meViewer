@@ -13,10 +13,12 @@
   /** 对应 app 的 CrashX 页面 */
   hweb.crashPage = (title, message, restart, close, details, report, copy, text, image) => {
     const n = notice(`<img src="${image}" alt=""><h3>${esc(title)}</h3><p>${esc(message)}</p><pre hidden>${esc(text)}</pre>`, [
-      [restart, () => { hweb.ui.leaving = true; location.reload(); }], [close, () => n.remove()],
+      [restart, () => hweb.ui.reload()], [close, () => n.remove()],
       [details, () => { n.querySelector('pre').hidden = false; }], [report, () => hweb.ui.share(title, text)], [copy, () => hweb.ui.copy(text)],
     ]);
   };
+  /** 应用锁验证没通过：网页没法像 app 那样退出，留一个按钮重新验证（部分浏览器也只允许点击后弹出验证）。 */
+  hweb.lockPage = (title, button) => new Promise(ok => { const n = notice(`<h3>${esc(title)}</h3>`, [[button, () => { n.remove(); ok(null); }]]); });
   /** 未捕获的 wasm 异常 → Kotlin 侧的默认异常处理器 */
   hweb.watchCrash = fn => {
     const seen = e => { const s = e && e.stack; if (s && s.includes('wasm') && !s.includes('exitProcess(')) fn((e.name && !s.startsWith(e.name) ? e.name + ': ' + e.message + '\n' : '') + s); };

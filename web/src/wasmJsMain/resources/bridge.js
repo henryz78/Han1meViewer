@@ -281,6 +281,13 @@
   document.addEventListener('visibilitychange', lockWake);
   const notes = new Map();
   let clip = null;
+  /** 等数据库 Worker 把快照写完（最多 5 秒，Worker 坏了也不能卡住刷新）。 */
+  const flushDb = () => new Promise(ok => {
+    if (!globalThis.hwebDb) return ok();
+    const c = new MessageChannel();
+    c.port1.onmessage = ok; setTimeout(ok, 5000);
+    hwebDb.postMessage({ flush: c.port2 }, [c.port2]);
+  });
   const ui = {
     openTab(url) { const w = window.open(url, '_blank', 'noopener'); return w; },
     /** 分享：优先系统分享面板；不支持时返回 false。 */
@@ -355,7 +362,8 @@
         authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' }, timeout: 120000 } });
       return b64(c.rawId);
     },
-    reload() { fs.flush().then(() => { ui.leaving = true; location.reload(); }); },
+    /** 数据库快照是延迟写的，刷新前必须等 Worker 回执，否则刚导入的备份等改动会丢。 */
+    reload() { Promise.all([fs.flush(), flushDb()]).then(() => { ui.leaving = true; location.reload(); }); },
     /** 历史守卫：始终在当前条目上方多压一条，浏览器返回键被消费后立即补回。 */
     guardBack(onBack) {
       // 用 Esc 或浏览器自带按钮退出全屏 = 按返回键退出（先收起全屏里打开的面板）

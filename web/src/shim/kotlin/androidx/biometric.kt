@@ -24,7 +24,5 @@ class BiometricPrompt(private val a: FragmentActivity, private val e: Executor, 
             fun build() = PromptInfo(t, s, d)
         }
     }
-    fun authenticate(info: PromptInfo) = web.AppLock.authenticate(info.title) { ok, err ->
-        if (ok) cb.onAuthenticationSucceeded(AuthenticationResult()) else cb.onAuthenticationError(10, err)
-    }
+    fun authenticate(info: PromptInfo) = web.AppLock.authenticate(info.title, info.subtitle) { cb.onAuthenticationSucceeded(AuthenticationResult()) }
 }

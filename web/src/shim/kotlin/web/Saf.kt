@@ -72,7 +72,8 @@ object Saf {
     }
 
     internal fun onMkdir(path: String) { rel(path)?.let { Hweb.saf.mkdir(it) } }
-    internal fun onWrite(path: String, bytes: ByteArray) { rel(path)?.let { r -> GlobalScope.launch { runCatching { Hweb.saf.write(r, bytes.toBlob(mimeOf(path))).await<JsAny?>() } } } }
+    /** 必须当场排队：放进协程会晚于紧随其后的 [onDelete]，先删后写，留下本该删掉的文件。 */
+    internal fun onWrite(path: String, bytes: ByteArray) { rel(path)?.let { r -> Hweb.saf.write(r, bytes.toBlob(mimeOf(path))).catch<JsAny?> { null } } }
     internal fun onDelete(path: String) { rel(path)?.let { Hweb.saf.remove(it) } }
     internal suspend fun read(path: String): Blob? = rel(path)?.let { r -> runCatching { Hweb.saf.file(r).await<Blob>() }.getOrNull() }
 

@@ -28,8 +28,8 @@ async function openFile(name) {
   files.set(name, f);
   return f;
 }
-async function save(f) {
-  f.timer = 0;
+function save(f) { clearTimeout(f.timer); f.timer = 0; return f.saving = (f.saving || Promise.resolve()).catch(() => {}).then(() => write(f)); }
+async function write(f) {
   if (!S.capi.sqlite3_get_autocommit(f.db.pointer)) return schedule(f);   // 事务中途不落盘
   const bytes = S.capi.sqlite3_js_db_export(f.db.pointer);
   const t = (await idb).transaction('db', 'readwrite', { durability: 'strict' });
@@ -68,7 +68,11 @@ const handlers = {
 
 let queue = Promise.resolve();
 onmessage = ({ data: m }) => {
-  if (m === 'flush') { queue = queue.then(async () => { for (const f of files.values()) if (f.timer) { clearTimeout(f.timer); await save(f); } }).catch(console.error); return; }
+  // { flush: MessagePort }：把待写的和正在写的都落盘，写完后回执
+  if (m.flush) {
+    queue = queue.then(() => Promise.all([...files.values()].map(f => f.timer ? save(f) : f.saving))).catch(console.error).then(() => m.flush.postMessage(1));
+    return;
+  }
   queue = queue.then(async () => {
     try {
       S = S || await ready;

@@ -24,7 +24,12 @@ object WebPort {
     /** 机械补丁：浏览器单线程不能阻塞，凡是「同步等网络 / 等磁盘」的地方改成挂起。 */
     val patches: Map<String, List<Pair<String, String>>> = mapOf(
         interceptor("SiteRotationMonitor.kt"),
-        interceptor("interceptor/CloudflareInterceptor.kt"),
+        // 一个页面会同时发几个请求：只弹一个验证页，其余请求等它结束再重试；没验证就退出时也要放行，否则一直转圈
+        "logic/network/interceptor/CloudflareInterceptor.kt" to listOf(
+            INTERCEPT to SUSPEND_INTERCEPT,
+            "response.close()\n" to "response.close()\n            if (web.CloudflareGate.join()) return chain.proceed(request)\n",
+            "latch.countDown()\n" to "latch.countDown()\n                web.CloudflareGate.done()\n",
+        ),
         interceptor("interceptor/GetchuInterceptor.kt"),
         interceptor("interceptor/MediaRefererInterceptor.kt"),
         interceptor("interceptor/SpeedLimitInterceptor.kt"),
@@ -97,6 +102,7 @@ object WebPort {
         // cf_clearance 与 UA 绑定，请求必须使用当前浏览器自己的 UA
         "constant/Constants.kt" to listOf("const val USER_AGENT =" to "val USER_AGENT: String get() = web.userAgent()\nprivate const val ANDROID_USER_AGENT ="),
         "ui/activity/CloudflareActivity.kt" to listOf(
+            "super.onDestroy()\n" to "super.onDestroy()\n        onFinished?.invoke()\n        onFinished = null\n",
             "view: WebView?,\n                    request: WebResourceRequest?," to "view: WebView,\n                    request: WebResourceRequest,",
         ),
     )
