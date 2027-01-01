@@ -52,6 +52,28 @@
     });
   }
 
+  // 放到服务器上的设置与登录状态（见 sync.js）
+  const SYNCED = /^\/data\/datastore\/(app_settings\.json|session\.json)$/;
+  async function pullSettings() {
+    for (const name of ['app_settings.json', 'session.json']) {
+      const path = '/data/datastore/' + name, old = (await req(db.transaction('meta').objectStore('meta').getAll())).find(m => m.path === path);
+      const local = old && await req(db.transaction('data').objectStore('data').get([old.id]));
+      const dirty = await hwebSync.pull(name, async bytes => {
+        if (name === 'app_settings.json') {
+          // 下载目录是本机的文件夹，每台设备各用各的
+          const all = JSON.parse(new TextDecoder().decode(bytes)), mine = local && local.byteLength ? JSON.parse(new TextDecoder().decode(local)).download : null;
+          all.download = { ...all.download, usePrivateStorage: mine ? mine.usePrivateStorage : true, safTreeUri: mine ? mine.safTreeUri : null };
+          bytes = new TextEncoder().encode(JSON.stringify(all));
+        }
+        const id = old ? old.id : hwebSync.newId(), t = db.transaction(['meta', 'data'], 'readwrite');
+        t.objectStore('meta').put({ id, path, dir: false, length: bytes.length, mtime: Date.now(), big: false, durable: 0 });
+        t.objectStore('data').put(bytes.slice().buffer, [id]);
+        await done(t);
+      });
+      if (dirty && local) await hwebSync.changed(name, new Uint8Array(local));
+    }
+  }
+
   const fs = {
     async init() {
       const r = indexedDB.open('han1meviewer-fs', 1);
@@ -60,6 +82,7 @@
         r.result.createObjectStore('data');
       };
       db = await req(r);
+      await pullSettings();
       const t = db.transaction(['meta', 'data']);
       const metas = await req(t.objectStore('meta').getAll());
       const data = t.objectStore('data');
@@ -77,8 +100,9 @@
       });
     },
     putSmall(id, path, bytes, mtime) {
-      const buf = bytes.slice().buffer;
+      const buf = bytes.slice().buffer, synced = SYNCED.exec(path);
       enqueue(async () => {
+        if (synced) await hwebSync.changed(synced[1], new Uint8Array(buf));
         const t = db.transaction(['meta', 'data'], 'readwrite');
         t.objectStore('meta').put({ id, path, dir: false, length: buf.byteLength, mtime, big: false, durable: 0 });
         t.objectStore('data').put(buf, [id]);

@@ -32,6 +32,9 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
+      - name: 测试本地服务
+        run: node --test web/test/server.test.mjs
+
       - name: 测试
         run: sh ./gradlew -p web wasmJsBrowserTest
 
@@ -48,14 +51,14 @@ jobs:
 
       - name: 启动检查
         run: |
-          docker run -d --name app -p 127.0.0.1:8080:8080 -e PASSWORD=test han1meviewer-web:test
+          docker run -d --name app -p 127.0.0.1:8080:8080 han1meviewer-web:test
           trap 'docker logs app; docker rm -f app > /dev/null' EXIT
           base=http://127.0.0.1:8080
-          curl -fsS -u x:test --retry 30 --retry-all-errors --retry-delay 1 -o index.html "$base/"
-          grep -q 'boot.js' index.html
-          curl -fsS -u x:test -o /dev/null "$base/han1meviewer.js"
-          # 不带密码必须被拒绝，否则会成为公开代理
-          test "$(curl -s -o /dev/null -w '%{http_code}' "$base/")" = 401
+          curl -fsS --retry 30 --retry-all-errors --retry-delay 1 "$base/health"
+          # 没登录必须被拒绝，否则会成为公开代理
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$base/proxy?u=https://example.com/")" = 401
+          npm install --prefix web --no-save --no-package-lock puppeteer-core@24
+          node web/test/e2e.mjs "$base/"
 
       - uses: docker/login-action@v4
         with:

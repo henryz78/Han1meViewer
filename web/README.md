@@ -13,34 +13,37 @@
 | 环境变量 | 说明 |
 | --- | --- |
 | `PORT` / `HOST` | 默认 `8787` / `127.0.0.1` |
-| `PASSWORD` | 监听非本机地址时必填（浏览器弹出登录框，用户名随意） |
+| `DATA_DIR` | 把历史、设置、登录状态等存到服务器的这个目录，换设备能接着用；首次打开网页时设置访问密码 |
+| `PASSWORD` | 直接指定访问密码，会覆盖网页上设的。监听非本机地址时，它和 `DATA_DIR` 至少要有一个 |
 | `HTTPS_PROXY` / `ALL_PROXY` / `NO_PROXY` | 应用内「系统代理」走的线路，支持 `http://`、`socks5://` |
 | `ALLOW_PRIVATE=1` | 允许代发到内网地址（默认拒绝） |
 
-为什么要有这个本地服务：浏览器不允许网页跨域读取目标站，也不允许设置 `Cookie`、`Referer`、`User-Agent`，所以请求由它代发。它不保存任何数据；登录状态、历史、下载都在浏览器里。
+为什么要有这个本地服务：浏览器不允许网页跨域读取目标站，也不允许设置 `Cookie`、`Referer`、`User-Agent`，所以请求由它代发。默认不保存任何数据，登录状态、历史、下载都在浏览器里；设了 `DATA_DIR` 才会存到服务器，见下文。
 
 ### 放到手机或服务器上用
 
 ```bash
-HOST=0.0.0.0 PASSWORD=自己设的密码 PORT=8787 sh ./start.sh
+HOST=0.0.0.0 DATA_DIR=./data PORT=8787 sh ./start.sh
 ```
 
-- **资源**：1 核、256 MB 可用内存足够。硬盘约 200 MB（解压后约 82 MB，Node.js 约 118 MB），不含操作系统；服务不写硬盘，不用挂载存储。这样的机器只够运行，编译请在别处完成后上传 zip。
+- **资源**：1 核、256 MB 可用内存足够。硬盘约 200 MB（解压后约 82 MB，Node.js 约 118 MB），不含操作系统；`DATA_DIR` 一般只有几 MB。这样的机器只够运行，编译请在别处完成后上传 zip。
 - **流量**：图片和视频都由服务中转，看多少走多少，进出各一份。
 - **HTTPS**：务必在前面套一层 HTTPS（云平台自带的或反向代理）。没有的话密码会明文传输，浏览器还会禁用选择下载目录、应用锁、复制、通知等能力。用域名访问不需要额外配置。
-- **健康检查**：没带密码的请求一律返回 401，请用 TCP 端口检查，或把 401 视为正常。
+- **密码**：第一次打开网页时设置，**部署后请马上设置**，在那之前谁先打开谁就能设。忘记时用 `PASSWORD` 指定一个新的再重启，所有设备都要重新登录；之后可以去掉它，密码不变。
+- **健康检查**：`/health`，不需要登录。
 - **服务器 IP**：机房 IP 可能被目标站拦截或要求验证；Cloudflare 的通行 Cookie 绑定 IP，在自己电脑上通过的验证，服务器上多半不能用。部署前先在服务器上试一下能不能打开目标站。
-- **换域名或设备**：历史、下载和登录状态存在浏览器里，不会跟过去，用「设置 → 数据」导出备份再导入。备份不含影片文件，但含登录凭据，请妥善保管。
+- **数据**：设了 `DATA_DIR` 时，观看与搜索历史、签到、关键帧、设置和站点登录状态存在服务器上，浏览器里另有一份，断网时先存着，之后补传。下载的影片、下载列表和下载目录仍留在各自的浏览器里。没设 `DATA_DIR` 时全在浏览器里，换域名或设备要用「设置 → 数据」导出备份再导入。备份不含影片文件，但含登录凭据，请妥善保管。
+- **多台设备**：同一时间只用一台。别的设备改过数据后，这台会提示刷新；刷新后以服务器上的为准。
 
 ### 用 Docker 镜像部署
 
-推送到 `web` 分支后，GitHub Actions 会测试、编译，并发布 `ghcr.io/<用户名>/han1meviewer-web:latest`（amd64 / arm64）。支持 Docker 的平台都能用它：
+推送到 `web` 分支后，GitHub Actions 会测试、编译，并发布 `ghcr.io/<用户名>/han1meviewer-web:latest`（amd64 / arm64）。支持 Docker 的平台都能用它，数据在 `/data`，记得挂载，否则重建后会丢：
 
 ```bash
-docker run -d --restart unless-stopped -p 8080:8080 -e PASSWORD=自己设的密码 ghcr.io/<用户名>/han1meviewer-web:latest
+docker run -d --restart unless-stopped -p 8080:8080 -v han1meviewer:/data ghcr.io/<用户名>/han1meviewer-web:latest
 ```
 
-**Unikraft Cloud** 不能直接运行这个镜像，CI 会另外转换并上传到 `<组织>/han1meviewer-web:latest`。仓库里要先设置 Secret `UKC_TOKEN`（访问令牌）和 Variable `UKC_ORG`（组织名），没有时跳过这一步。创建实例时：内存 512 MB，端口 `443:8080/http+tls` 和 `80:443/http+redirect`，环境变量 `PASSWORD`，不用挂硬盘，可以开闲置休眠。上传新镜像后线上不会自动更新，要把实例的镜像重新设一次再重启。
+**Unikraft Cloud** 不能直接运行这个镜像，CI 会另外转换并上传到 `<组织>/han1meviewer-web:latest`。仓库里要先设置 Secret `UKC_TOKEN`（访问令牌）和 Variable `UKC_ORG`（组织名），没有时跳过这一步。创建实例时：内存 1 GB，端口 `443:8080/http+tls` 和 `80:443/http+redirect`，挂一个卷到 `/data`（256 MB 足够）。上传新镜像后线上不会自动更新，要把实例的镜像重新设一次再重启。
 
 ## 构建
 
@@ -54,10 +57,11 @@ sh ./gradlew -p web webZip
 
 开发时用 `wasmJsBrowserDevelopmentExecutableDistribution`（约 1 分钟），再以 `DIST=web/build/dist/wasmJs/developmentExecutable node web/server/server.mjs` 启动。
 
-运行 app 自带的单元测试（在无头 Chrome 里，需要时用 `CHROME_BIN` 指定浏览器）：
+运行 app 自带的单元测试（在无头 Chrome 里，需要时用 `CHROME_BIN` 指定浏览器）与本地服务的测试：
 
 ```bash
 sh ./gradlew -p web wasmJsBrowserTest
+node --test web/test/server.test.mjs
 ```
 
 ## 目录
@@ -69,6 +73,7 @@ sh ./gradlew -p web wasmJsBrowserTest
 | `src/wasmJsMain` | 入口、替换掉的少数文件（播放器内核等）、浏览器侧脚本 |
 | `processor` | 代替 Hilt 的依赖注入代码生成 |
 | `server` | 本地服务，零依赖单文件 |
+| `test` | 本地服务的测试，以及 CI 里对整个镜像的浏览器检查 |
 
 ## 与 Android 版的区别
 

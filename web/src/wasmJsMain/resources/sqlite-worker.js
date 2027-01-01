@@ -1,6 +1,10 @@
 // Room 的 SQLite 驱动 Worker：内存数据库，改动后把整库快照写回 IndexedDB。
 // 协议见 androidx.sqlite.driver.web.WebWorkerSQLiteDriver：open / prepare / step / close。
 import { t as sqlite3InitModule } from './vendor/sqlite3.mjs';
+import './sync.js';
+
+// 放到服务器上的数据库。download.db 不在内：影片在浏览器里，下载列表得跟着影片
+const SYNCED = /^(history\.db|miscellany\.db|check_in_records)$/;
 
 const idb = new Promise((ok, no) => {
   const r = indexedDB.open('han1meviewer-sqlite', 1);
@@ -11,30 +15,39 @@ const ready = sqlite3InitModule({ print() {}, printErr: console.warn });
 const done = t => new Promise((ok, no) => { t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error); });
 
 let S, next = 1;
-const files = new Map();   // 文件名 → { db, name, saved, timer }
+const files = new Map();   // 文件名 → { db, name, last, timer }
 const conns = new Map();   // databaseId → file
 const stmts = new Map();   // statementId → { st, file, readonly }
 
 async function openFile(name) {
   let f = files.get(name);
   if (f) return f;
+  const dirty = SYNCED.test(name) && await hwebSync.pull(name, b => put(name, b.buffer));
   const bytes = await new Promise(async (ok, no) => { const q = (await idb).transaction('db').objectStore('db').get(name); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
   const db = new S.oo1.DB(':memory:', 'c');
   if (bytes && bytes.byteLength) {
     const p = S.wasm.allocFromTypedArray(new Uint8Array(bytes));
     db.checkRc(S.capi.sqlite3_deserialize(db.pointer, 'main', p, bytes.byteLength, bytes.byteLength, S.capi.SQLITE_DESERIALIZE_FREEONCLOSE | S.capi.SQLITE_DESERIALIZE_RESIZEABLE));
   }
-  f = { db, name, saved: S.capi.sqlite3_total_changes(db.pointer), schema: -1, timer: 0 };
+  f = { db, name, last: bytes && new Uint8Array(bytes), timer: 0 };
   files.set(name, f);
+  if (dirty && bytes) await hwebSync.changed(name, f.last);
   return f;
+}
+async function put(name, buffer) {
+  const t = (await idb).transaction('db', 'readwrite', { durability: 'strict' });
+  t.objectStore('db').put(buffer, name);
+  await done(t);
 }
 function save(f) { clearTimeout(f.timer); f.timer = 0; return f.saving = (f.saving || Promise.resolve()).catch(() => {}).then(() => write(f)); }
 async function write(f) {
   if (!S.capi.sqlite3_get_autocommit(f.db.pointer)) return schedule(f);   // 事务中途不落盘
   const bytes = S.capi.sqlite3_js_db_export(f.db.pointer);
-  const t = (await idb).transaction('db', 'readwrite', { durability: 'strict' });
-  t.objectStore('db').put(bytes.buffer, f.name);
-  await done(t);
+  // Room 增减监听时会动临时表，库本身没变：不用存，也免得别的设备误以为数据更新了
+  if (f.last && f.last.length === bytes.length && f.last.every((b, i) => b === bytes[i])) return;
+  await hwebSync.changed(f.name, bytes);
+  await put(f.name, bytes.buffer);
+  f.last = bytes;
 }
 function schedule(f) { if (!f.timer) f.timer = setTimeout(() => save(f).catch(e => console.error('sqlite save', e)), 120); }
 
@@ -68,6 +81,7 @@ const handlers = {
 
 let queue = Promise.resolve();
 onmessage = ({ data: m }) => {
+  if (m.stop) return hwebSync.stop();
   // { flush: MessagePort }：把待写的和正在写的都落盘，写完后回执
   if (m.flush) {
     queue = queue.then(() => Promise.all([...files.values()].map(f => f.timer ? save(f) : f.saving))).catch(console.error).then(() => m.flush.postMessage(1));

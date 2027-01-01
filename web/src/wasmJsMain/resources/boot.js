@@ -35,7 +35,13 @@
     if (!typing) { typing = true; requestAnimationFrame(() => { typing = false; }); }
   }, true);
   Selection.prototype.setBaseAndExtent = function (...a) { if (!typing) select.apply(this, a); };
-  const start = () => { const s = document.createElement('script'); s.src = 'han1meviewer.js'; s.onerror = () => hweb.bootFailed('han1meviewer.js 加载失败'); document.body.append(s); };
+  // 数据在服务器上，别的设备改过之后这里的就旧了：只能重新载入，不能接着写
+  const watchSync = () => { new BroadcastChannel('han1meviewer-sync').onmessage = ({ data }) => {
+    if (data !== 'conflict') return;
+    for (const p of hweb.player.live) p.pause();
+    notice('<h3>数据已在别的设备上更新</h3><p>刷新后载入最新数据。这台设备上刚才没来得及上传的改动不会保留。</p>', [['刷新', () => { hweb.ui.leaving = true; location.reload(); }]]);
+  }; };
+  const start = () => { watchSync(); const s = document.createElement('script'); s.src = 'han1meviewer.js'; s.onerror = () => hweb.bootFailed('han1meviewer.js 加载失败'); document.body.append(s); };
   if (!navigator.locks) return start();
   navigator.locks.request('han1meviewer', { ifAvailable: true }, lock => {
     if (lock) { start(); return new Promise(() => {}); }
@@ -44,6 +50,7 @@
     }]]);
   }).catch(() => {
     // 被另一个标签页接管
+    hwebSync.stop(); if (globalThis.hwebDb) hwebDb.postMessage({ stop: true });
     notice('<h3>已切换到另一个标签页</h3>', [['重新使用', () => location.reload()]]);
     for (const p of hweb.player.live) p.pause();
   });

@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <title>Han1meViewer</title>
 <link rel="icon" href="icons/default.webp">
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; overscroll-behavior: none; }
   #video-layer { position: fixed; inset: 0; z-index: 0; }
@@ -26,6 +26,7 @@
 <div id="app"></div>
 <div id="splash"><img src="icons/default.webp" alt=""></div>
 <script src="vendor/hls.min.js"></script>
+<script src="sync.js"></script>
 <script src="bridge.js"></script>
 <script src="player.js"></script>
 <script src="boot.js"></script>
