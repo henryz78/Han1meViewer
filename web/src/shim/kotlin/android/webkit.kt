@@ -29,8 +29,6 @@ class WebView(context: Context) : View(context) {
         webViewClient?.shouldOverrideUrlLoading(this, WebResourceRequest(Uri.parse(web.homeOf(u)), isRedirect = true, isForMainFrame = true))
         webChromeClient?.onProgressChanged(this, 100)
     }
-    /** 改用应用自带的账号密码登录。 */
-    fun fallback() { webViewClient?.onReceivedError(this, WebResourceRequest(Uri.parse(url.orEmpty()), false, true), WebResourceError()) }
     @Composable override fun Content(modifier: Modifier) = web.WebViewPanel(this, modifier)
 }
 class WebSettings {
