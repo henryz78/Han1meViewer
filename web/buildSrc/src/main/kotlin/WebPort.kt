@@ -99,6 +99,8 @@ object WebPort {
         "ui/main/MainActivityContent.kt" to listOf("        GlobalDialogHost()\n" to "        GlobalDialogHost()\n        web.EmailCheckDialog()\n"),
         "logic/state/PageStateCache.kt" to listOf("LinkedHashMap<K, V>(16, 0.75f, true)" to "LruMap<K, V>()"),
         "util/file/Files.kt" to listOf("read(buffer)" to "readSuspend(buffer)"),
+        // 原规则能匹配空串，会在每个字符之间插入空链接，把表情拆成两半显示成乱码
+        "logic/model/Announcement.kt" to listOf("%&=#]*)?\".toRegex()" to "%&=#]*)\".toRegex()"),
         "logic/network/HUpdater.kt" to listOf("zip.nextEntry" to "zip.nextEntry()"),
         // 站点给出了拒绝原因（如邮箱未验证不能评论）时照实显示，不再一律提示影片不存在
         "logic/NetworkRepo.kt" to listOf(
