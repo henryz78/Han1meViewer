@@ -1,4 +1,4 @@
-// 在真实浏览器里走一遍：首次设密码 → 数据传到服务器 → 第二台设备登录 → 改动后第一台收到提示。
+// 在真实浏览器里走一遍：首次设密码 → 数据传到服务器 → 第二台设备登录后读到 → 改动后第一台收到提示。
 // 用法：node e2e.mjs <网址>（全新的服务，需要 puppeteer-core 与 Chrome）
 import puppeteer from 'puppeteer-core';
 import assert from 'node:assert/strict';
@@ -21,15 +21,29 @@ async function device(name, fields) {
 const until = async (what, f) => { for (let i = 0; i < 60; i++) { const v = await f(); if (v) return v; await new Promise(ok => setTimeout(ok, 500)); } throw new Error('等不到：' + what); };
 /** 等于应用保存了一次设置。 */
 const edit = page => page.evaluate(() => hwebSync.changed('app_settings.json', new TextEncoder().encode('{}')));
+/** 用应用的数据库 Worker 执行 SQL（应用启动时还不会打开历史库），返回最后一句的结果。 */
+const sql = (page, file, ...statements) => page.evaluate(async (file, statements) => {
+  const w = globalThis.e2eDb ||= new Worker('sqlite-worker.js', { type: 'module' });
+  const call = data => new Promise((ok, no) => {
+    const id = Math.random();
+    w.addEventListener('message', function on({ data: m }) { if (m.id !== id) return; w.removeEventListener('message', on); m.error ? no(new Error(m.error)) : ok(m.data); });
+    w.postMessage({ id, data });
+  });
+  const { databaseId } = await call({ cmd: 'open', fileName: file });
+  let rows;
+  for (const sql of statements) ({ rows } = await call({ cmd: 'step', statementId: (await call({ cmd: 'prepare', databaseId, sql })).statementId }));
+  return rows;
+}, file, statements);
 
 try {
   const a = await device('A', ['password', 'confirm']);
-  const names = await until('数据库上传', async () => { const k = Object.keys(await store(a)); return k.some(n => n.endsWith('.db')) && k; });
-  console.log('应用启动后已上传：', names.join(' '));
+  await sql(a, 'history.db', 'CREATE TABLE e2e(x)', "INSERT INTO e2e VALUES ('来自第一台')");
+  await until('数据库上传', async () => (await store(a))['history.db']);
   await edit(a);
   const before = await until('设置上传', async () => (await store(a))['app_settings.json']);
 
   const b = await device('B', ['password']);
+  assert.deepEqual(await sql(b, 'history.db', 'SELECT x FROM e2e'), [['来自第一台']]);
   await edit(b);
   await until('第二台的改动上传', async () => (await store(b))['app_settings.json'] !== before);
 
