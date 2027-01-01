@@ -325,12 +325,19 @@ async function doh(host, url, boot, ms, signal) {
 
 // ------------------------------------------------------------------ 静态文件
 const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript', mjs: 'text/javascript', wasm: 'application/wasm', json: 'application/json', webmanifest: 'application/manifest+json', css: 'text/css', png: 'image/png', webp: 'image/webp', svg: 'image/svg+xml', ico: 'image/x-icon', ttf: 'font/ttf', txt: 'text/plain; charset=utf-8', map: 'application/json', xml: 'text/xml' };
-const packed = new Map();
+const packed = new Map(), tags = new Map();
+/** 按内容算：打包出来的文件时间是固定的，只看大小和时间会把新版本当成没变过，浏览器就一直用旧文件。 */
+function tagOf(file, st) {
+  const key = [file, st.size, st.mtimeMs].join();
+  if (!tags.has(key)) tags.set(key, fs.promises.readFile(file).then(b => `"${crypto.createHash('sha256').update(b).digest('base64url').slice(0, 22)}"`, e => { tags.delete(key); throw e; }));
+  return tags.get(key);
+}
 function serve(req, res, name) {
   const file = path.join(DIST, path.normalize('/' + name));
-  fs.stat(file, (e, st) => {
-    if (e || !st.isFile()) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); return res.end('404'); }
-    const ext = path.extname(file).slice(1), etag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
+  fs.stat(file, async (e, st) => {
+    const etag = !e && st.isFile() && await tagOf(file, st).catch(() => null);
+    if (!etag) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); return res.end('404'); }
+    const ext = path.extname(file).slice(1);
     const h = { 'content-type': MIME[ext] || 'application/octet-stream', etag, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'same-origin' };
     if (ext === 'html') h['x-frame-options'] = 'DENY';
     if (req.headers['if-none-match'] === etag) { res.writeHead(304, h); return res.end(); }

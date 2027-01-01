@@ -34,6 +34,16 @@ test('只在本机用时不需要登录，数据留在浏览器', async () => {
   await s.stop();
 });
 
+test('文件换了内容就要重新下载，哪怕大小和时间都没变', async () => {
+  const file = path.join(dist, 'app.js'), write = text => { fs.writeFileSync(file, text); fs.utimesSync(file, 1, 1); };
+  write('old'); let s = await start({});
+  const headers = { 'if-none-match': (await fetch(s.url + 'app.js')).headers.get('etag') };
+  assert.equal((await fetch(s.url + 'app.js', { headers })).status, 304);
+  await s.stop(); write('new'); s = await start({});
+  assert.equal(await (await fetch(s.url + 'app.js', { headers })).text(), 'new');
+  await s.stop();
+});
+
 test('首次设置密码、登录、存取数据', async () => {
   const data = path.join(root, 'data'), vars = { HOST: '0.0.0.0', DATA_DIR: data };
   let s = await start(vars);
