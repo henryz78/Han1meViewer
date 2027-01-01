@@ -171,9 +171,9 @@ async function h2For(host, port, route, spare) {
       if (origins.size > 512) origins.delete(origins.keys().next().value);
       return 'h1';
     }
-    // 窗口与 OkHttp 相同（16 MiB），默认的 64 KiB 会把影片限到几百 KB/s
-    const s = http2.connect('https://' + (net.isIPv6(host) ? `[${host}]` : host) + ':' + port, { createConnection: () => sock, settings: { enablePush: false, initialWindowSize: 16 << 20 } });
-    s.once('connect', () => s.setLocalWindowSize(16 << 20));
+    // 单流 8 MiB（默认 64 KiB 会限制影片速度）；连接窗口取上限，否则一路暂停读取的影片会占满它，卡死同源的其他请求
+    const s = http2.connect('https://' + (net.isIPv6(host) ? `[${host}]` : host) + ':' + port, { createConnection: () => sock, settings: { enablePush: false, initialWindowSize: 8 << 20 } });
+    s.once('connect', () => s.setLocalWindowSize(0x7fffffff));
     s.on('error', () => {});
     s.setTimeout(60000, () => s.close());
     for (const e of ['close', 'goaway', 'error']) s.once(e, () => drop(key, p));
