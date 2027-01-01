@@ -96,6 +96,7 @@ object WebPort {
         ),
     ) {""" to "    web.ToastWindow {",
         ),
+        "ui/main/MainActivityContent.kt" to listOf("        GlobalDialogHost()\n" to "        GlobalDialogHost()\n        web.EmailCheckDialog()\n"),
         "logic/state/PageStateCache.kt" to listOf("LinkedHashMap<K, V>(16, 0.75f, true)" to "LruMap<K, V>()"),
         "util/file/Files.kt" to listOf("read(buffer)" to "readSuspend(buffer)"),
         "logic/network/HUpdater.kt" to listOf("zip.nextEntry" to "zip.nextEntry()"),
@@ -103,6 +104,9 @@ object WebPort {
         "logic/NetworkRepo.kt" to listOf(
             "throw HanimeNotFoundException(getString(R.string.video_might_not_exist)) // 主要出現在影片界面，當你v數不大時會報403" to
                 "throw runCatching { JSONObject(body).optString(\"message\") }.getOrNull()?.takeIf { it.isNotBlank() }?.let(::IllegalStateException) ?: HanimeNotFoundException(getString(R.string.video_might_not_exist))",
+            // 因邮箱未验证被拒时，先弹窗验证再重发
+            "permittedSuccessCode: IntArray? = null,\n        action: (String) -> PageState<T>,\n    ) = flow {\n        val requestResult = request.invoke()" to
+                "permittedSuccessCode: IntArray? = null,\n        action: (String) -> PageState<T>,\n    ) = flow {\n        val requestResult = web.EmailCheck.guard(request)",
         ),
         // 站点改完资料后跳回来源页；不带 Referer 会跳到别的页面，成功被误报成失败，错误也读不到
         "logic/network/service/HanimeMyListService.kt" to listOf(
