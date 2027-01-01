@@ -7,6 +7,7 @@
 //   HTTPS_PROXY / HTTP_PROXY / ALL_PROXY / NO_PROXY   应用内「系统代理」所指的线路，支持 http:// 与 socks5://
 import http from 'node:http';
 import https from 'node:https';
+import http2 from 'node:http2';
 import net from 'node:net';
 import tls from 'node:tls';
 import dns from 'node:dns';
@@ -120,42 +121,109 @@ async function tunnel(p, host, port, ms) {
 }
 
 // ------------------------------------------------------------------ 连接池
+// 与 OkHttp 一样在 TLS 握手时协商 h2 / http1.1：h2 的源站每条线路共用一个会话，其余走 keep-alive 连接池。
+// 只声明 http/1.1 的握手会被部分站点的 Cloudflare 直接 403。
+async function open(secure, host, port, route) {
+  const p = route.proxy;
+  if (p && net.isIP(host)) guard(host);
+  if (p && /(^|\.)localhost$/i.test(host)) guard('127.0.0.1');
+  const s = p ? await tunnel(p, host, port, route.ms) : await race((route.ips || await lookup(host)).map(guard), port, route.ms);
+  s.setNoDelay(true);
+  if (!secure) return s;
+  return await new Promise((ok, no) => {
+    const t = tls.connect({ socket: s, servername: net.isIP(host) ? undefined : host, ALPNProtocols: ['h2', 'http/1.1'] });
+    const timer = setTimeout(() => t.destroy(fail('timeout', 'TLS 握手超时')), route.ms || 30000);
+    t.once('error', e => { clearTimeout(timer); no(e); });
+    t.once('secureConnect', () => { clearTimeout(timer); ok(t); });
+  });
+}
 const agents = new Map();
 function agentFor(secure, route) {
   const key = JSON.stringify([secure, route]);
   let a = agents.get(key);
   if (a) return a;
-  const open = async o => {
-    const port = +o.port || (secure ? 443 : 80), host = o.host;
-    const p = route.proxy;
-    if (p && net.isIP(host)) guard(host);
-    if (p && /(^|\.)localhost$/i.test(host)) guard('127.0.0.1');
-    const s = p ? await tunnel(p, host, port, route.ms) : await race((route.ips || await lookup(host)).map(guard), port, route.ms);
-    s.setNoDelay(true);
-    if (!secure) return s;
-    return await new Promise((ok, no) => {
-      const t = tls.connect({ socket: s, servername: net.isIP(host) ? undefined : host, ALPNProtocols: ['http/1.1'] });
-      const timer = setTimeout(() => t.destroy(fail('timeout', 'TLS 握手超时')), route.ms || 30000);
-      t.once('error', e => { clearTimeout(timer); no(e); });
-      t.once('secureConnect', () => { clearTimeout(timer); ok(t); });
-    });
-  };
   a = new (secure ? https : http).Agent({ keepAlive: true, maxFreeSockets: 8, timeout: 60000 });
-  a.createConnection = (o, cb) => { open(o).then(s => cb(null, s), e => cb(e)); };
+  // 协商时已经连好的套接字先拿来用
+  a.createConnection = (o, cb) => {
+    const spare = o.spare && o.spare.splice(0)[0];
+    (spare ? Promise.resolve(spare) : open(secure, o.host, +o.port || (secure ? 443 : 80), route)).then(s => {
+      if (s.alpnProtocol === 'h2') { s.destroy(); throw fail('reset', '服务器切换了协议'); }
+      cb(null, s);
+    }).catch(cb);
+  };
   agents.set(key, a);
   if (agents.size > 64) { const k = agents.keys().next().value; agents.get(k).destroy(); agents.delete(k); }
   return a;
 }
 
+/** 源站 + 线路 → 连接中的 Promise / h2 会话 / 'h1' */
+const origins = new Map();
+const drop = (key, v) => { if (origins.get(key) === v) origins.delete(key); };
+/** 返回可用的 h2 会话；源站不支持时返回 null，spare 里可能带一个刚连好的套接字。 */
+async function h2For(host, port, route, spare) {
+  const key = JSON.stringify([host, port, route]);
+  const known = origins.get(key);
+  if (known === 'h1') return null;
+  if (known) { const s = await known; return s === 'h1' ? null : s; }
+  const p = open(true, host, port, route).then(sock => {
+    if (sock.alpnProtocol !== 'h2') {
+      spare.push(sock); origins.set(key, 'h1');
+      if (origins.size > 512) origins.delete(origins.keys().next().value);
+      return 'h1';
+    }
+    // 窗口与 OkHttp 相同（16 MiB），默认的 64 KiB 会把影片限到几百 KB/s
+    const s = http2.connect('https://' + (net.isIPv6(host) ? `[${host}]` : host) + ':' + port, { createConnection: () => sock, settings: { enablePush: false, initialWindowSize: 16 << 20 } });
+    s.once('connect', () => s.setLocalWindowSize(16 << 20));
+    s.on('error', () => {});
+    s.setTimeout(60000, () => s.close());
+    for (const e of ['close', 'goaway', 'error']) s.once(e, () => drop(key, p));
+    s.forget = () => { drop(key, p); s.close(); };
+    return s;
+  });
+  origins.set(key, p);
+  p.catch(() => drop(key, p));
+  const s = await p;
+  return s === 'h1' ? null : s;
+}
+const HOP = /^(host|connection|keep-alive|proxy-connection|transfer-encoding|upgrade|http2-settings|te)$/i;
+const h2Request = (s, u, { method, headers, body, readMs }, signal) => new Promise((ok, no) => {
+  const h = { ':method': method, ':scheme': 'https', ':authority': String(headers.Host || headers.host || u.host), ':path': u.pathname + u.search };
+  for (const [k, v] of Object.entries(headers)) if (!HOP.test(k)) h[k.toLowerCase()] = Array.isArray(v) && /^(user-agent|referer|content-type|content-length|authorization|range|if-range)$/i.test(k) ? v[v.length - 1] : v;
+  const st = s.request(h, { endStream: !(body && body.length), signal });
+  let got = false;
+  // 读超时多半是连接已经失效（休眠、切网），后面的请求换新连接
+  if (readMs) st.setTimeout(readMs, () => { s.forget(); st.destroy(fail('timeout', 'timeout')); });
+  st.on('error', e => { if (!got) no(e); });
+  st.on('close', () => { if (!got) no(Object.assign(new Error('stream closed'), { code: 'ECONNRESET' })); });
+  st.on('response', (hs, _, raw) => {
+    got = true;
+    const rawHeaders = [];
+    for (let i = 0; i < raw.length; i += 2) if (raw[i][0] !== ':') rawHeaders.push(raw[i], raw[i + 1]);
+    ok(Object.assign(st, { statusCode: hs[':status'], statusMessage: '', headers: hs, rawHeaders }));
+  });
+  if (body && body.length) st.end(body);
+});
+
 /** 发一次请求，返回上游响应（不跟随重定向）。 */
-function send(url, { method = 'GET', headers, body, ips, proxy, connectMs, readMs }, signal) {
+async function send(url, { method = 'GET', headers, body, ips, proxy, connectMs, readMs }, signal) {
   const u = new URL(url), secure = u.protocol === 'https:';
   if (!/^https?:$/.test(u.protocol)) throw fail('connect', '不支持的协议 ' + u.protocol);
   const host = u.hostname.replace(/^\[|\]$/g, '');
   const p = !proxy ? null : proxy.type === 'SYSTEM' ? systemProxy(host, secure) : proxy.type === 'DIRECT' ? null : proxy;
+  const route = { proxy: p, ips: p ? null : ips && ips.length ? ips : null, ms: connectMs }, spare = [];
+  if (secure) for (let retry = false; ; retry = true) {
+    const s = await h2For(host, +u.port || 443, route, spare);
+    if (!s) break;
+    const reused = s.used; s.used = true;
+    try { return await h2Request(s, u, { method, headers, body, readMs }, signal); } catch (e) {
+      // 复用的会话可能刚被对端关掉：没发出去的都能重试，其余只重试幂等请求
+      const unsent = /INVALID_SESSION|GOAWAY/.test(e.code || '') || /REFUSED_STREAM/.test(e.message);
+      if (retry || !reused || e.kind || (signal && signal.aborted) || !(unsent || /^(GET|HEAD)$/.test(method))) throw e;
+      s.forget();
+    }
+  }
   const attempt = retry => new Promise((ok, no) => {
-    const req = (secure ? https : http).request({ host, port: u.port, path: u.pathname + u.search, method, headers, signal, setHost: false,
-      agent: agentFor(secure, { proxy: p, ips: p ? null : ips && ips.length ? ips : null, ms: connectMs }) });
+    const req = (secure ? https : http).request({ host, port: u.port, path: u.pathname + u.search, method, headers, signal, setHost: false, spare, agent: agentFor(secure, route) });
     if (readMs) req.setTimeout(readMs, () => { const e = fail('timeout', 'timeout'); req.destroy(e); req.res && req.res.destroy(e); });
     req.on('error', e => (e.code === 'ECONNRESET' && req.reusedSocket && !retry ? attempt(true).then(ok, no) : no(e)));
     req.on('response', ok);
